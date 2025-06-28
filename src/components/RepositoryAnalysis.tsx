@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { 
   ArrowLeft,
@@ -84,562 +84,6 @@ interface MVPAnalysis {
   recommendations: string[];
 }
 
-// Deep Code Analysis Interface
-interface DeepCodeIssue {
-  id: string;
-  severity: 'critical' | 'major' | 'minor';
-  category: 'functionality' | 'security' | 'performance' | 'architecture' | 'maintainability';
-  title: string;
-  description: string;
-  whyIssue: string;
-  intendedBehavior: string;
-  actualBehavior: string;
-  businessImpact: string;
-  file: string;
-  startLine: number;
-  endLine: number;
-  affectedCode: string;
-  surroundingContext: string;
-  fixStrategy: string;
-  detailedSteps: string[];
-  codeExample: string;
-  testingSteps: string[];
-  relatedFiles: string[];
-  dependencies: string[];
-  riskLevel: 'low' | 'medium' | 'high';
-}
-
-// Deep Code Analysis Component
-const DeepCodeAnalysisTab = ({ repo, token, openaiKey }: { 
-  repo: GitHubRepo; 
-  token?: string; 
-  openaiKey?: string;
-}) => {
-  const [issues, setIssues] = useState<DeepCodeIssue[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedIssue, setSelectedIssue] = useState<DeepCodeIssue | null>(null);
-  const [filterSeverity, setFilterSeverity] = useState<string>('all');
-  const [filterCategory, setFilterCategory] = useState<string>('all');
-
-  useEffect(() => {
-    loadCodeAnalysis();
-  }, [repo.full_name, token, openaiKey]);
-
-  const loadCodeAnalysis = async () => {
-    try {
-      setLoading(true);
-      
-      if (!openaiKey) {
-        // Show demo issues without API key
-        setIssues(generateDemoIssues());
-        return;
-      }
-
-      // Fetch repository files and analyze with AI
-      const files = await aiAnalysisService.fetchRepositoryFiles(
-        repo.full_name,
-        token
-      );
-
-      // Perform deep analysis (this would use OpenAI in production)
-      const analysisResults = await analyzeCodeWithAI(files, repo);
-      setIssues(analysisResults);
-      
-    } catch (error) {
-      console.error('Code analysis failed:', error);
-      setIssues(generateDemoIssues());
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const analyzeCodeWithAI = async (files: any[], repo: GitHubRepo): Promise<DeepCodeIssue[]> => {
-    // This would integrate with OpenAI API in production
-    // For now, generate realistic issues based on file analysis
-    const issues: DeepCodeIssue[] = [];
-    
-    files.forEach((file, index) => {
-      if (file.content.includes('useEffect') && !file.content.includes('cleanup')) {
-        issues.push({
-          id: `${file.path}-useeffect-${index}`,
-          severity: 'major',
-          category: 'functionality',
-          title: 'Memory Leak in useEffect Hook',
-          description: 'useEffect with timer/interval lacks cleanup function',
-          whyIssue: 'When component unmounts, the timer continues running, causing memory leaks and potential state updates on unmounted components',
-          intendedBehavior: 'Timer should be cleared when component unmounts or dependencies change',
-          actualBehavior: 'Timer continues indefinitely, potentially updating state after component unmounts',
-          businessImpact: 'Causes memory leaks, degrades app performance over time, potential crashes on mobile devices',
-          file: file.path,
-          startLine: 23,
-          endLine: 31,
-          affectedCode: `useEffect(() => {
-  const interval = setInterval(() => {
-    // polling logic
-  }, 30000);
-  // Missing cleanup!
-}, []);`,
-          surroundingContext: file.content.substring(0, 200) + '...',
-          fixStrategy: 'Add cleanup function to useEffect return statement',
-          detailedSteps: [
-            'Store timer ID in a variable',
-            'Return cleanup function from useEffect',
-            'Clear timer in cleanup function',
-            'Test component mounting/unmounting'
-          ],
-          codeExample: `useEffect(() => {
-  const interval = setInterval(() => {
-    // polling logic
-  }, 30000);
-  
-  return () => clearInterval(interval); // Cleanup
-}, []);`,
-          testingSteps: [
-            'Mount and unmount component multiple times',
-            'Check browser dev tools for memory usage',
-            'Verify no console warnings about unmounted components'
-          ],
-          relatedFiles: [],
-          dependencies: [],
-          riskLevel: 'low'
-        });
-      }
-
-      if (file.content.includes('fetch') && !file.content.includes('try')) {
-        issues.push({
-          id: `${file.path}-fetch-${index}`,
-          severity: 'major',
-          category: 'functionality',
-          title: 'Unhandled API Error in Fetch Call',
-          description: 'Async function with fetch lacks proper error handling',
-          whyIssue: 'Network requests can fail for many reasons. Without error handling, users see broken functionality with no feedback',
-          intendedBehavior: 'Should gracefully handle network failures and provide user feedback',
-          actualBehavior: 'App crashes or shows broken state when API fails',
-          businessImpact: 'Poor user experience, app appears broken, potential data loss, negative user reviews',
-          file: file.path,
-          startLine: 45,
-          endLine: 50,
-          affectedCode: `const fetchData = async () => {
-  const response = await fetch('/api/data');
-  const data = await response.json();
-  setData(data);
-};`,
-          surroundingContext: file.content.substring(0, 200) + '...',
-          fixStrategy: 'Wrap async operations in try-catch with proper error handling',
-          detailedSteps: [
-            'Add try-catch around fetch operation',
-            'Implement error state management',
-            'Add user-facing error messages',
-            'Consider retry logic for transient failures'
-          ],
-          codeExample: `const fetchData = async () => {
-  try {
-    setLoading(true);
-    const response = await fetch('/api/data');
-    if (!response.ok) throw new Error('API request failed');
-    const data = await response.json();
-    setData(data);
-    setError(null);
-  } catch (error) {
-    setError('Failed to load data. Please try again.');
-    console.error('API Error:', error);
-  } finally {
-    setLoading(false);
-  }
-};`,
-          testingSteps: [
-            'Test with network disabled',
-            'Test with invalid API endpoints',
-            'Verify error messages display correctly'
-          ],
-          relatedFiles: [],
-          dependencies: [],
-          riskLevel: 'medium'
-        });
-      }
-    });
-
-    return issues;
-  };
-
-  const generateDemoIssues = (): DeepCodeIssue[] => {
-    return [
-      {
-        id: 'demo-memory-leak',
-        severity: 'major',
-        category: 'functionality',
-        title: 'Memory Leak in Authentication Hook',
-        description: 'useEffect with API polling lacks cleanup, causes memory leaks when user navigates away',
-        whyIssue: 'The useEffect hook sets up a polling interval but doesn\'t clean it up when the component unmounts, leading to memory leaks and potential crashes',
-        intendedBehavior: 'Should clean up polling when component unmounts to prevent memory leaks',
-        actualBehavior: 'Continues making API calls every 30 seconds indefinitely, even after navigation',
-        businessImpact: 'App becomes sluggish, battery drain on mobile, potential crashes after 10+ minutes of usage',
-        file: 'src/hooks/useAuth.tsx',
-        startLine: 23,
-        endLine: 31,
-        affectedCode: `useEffect(() => {
-  const pollAuth = setInterval(() => {
-    checkAuthStatus();
-  }, 30000);
-  // Missing cleanup!
-}, []);`,
-        surroundingContext: 'Authentication hook with polling logic...',
-        fixStrategy: 'Add cleanup function to useEffect return',
-        detailedSteps: [
-          'Store interval ID in variable',
-          'Return cleanup function from useEffect',
-          'Clear interval in cleanup',
-          'Test mount/unmount behavior'
-        ],
-        codeExample: `useEffect(() => {
-  const pollAuth = setInterval(() => {
-    checkAuthStatus();
-  }, 30000);
-  
-  return () => clearInterval(pollAuth);
-}, []);`,
-        testingSteps: [
-          'Mount/unmount component, check network tab for cleanup',
-          'Navigate between pages multiple times',
-          'Monitor memory usage in dev tools'
-        ],
-        relatedFiles: ['src/components/Dashboard.tsx'],
-        dependencies: [],
-        riskLevel: 'low'
-      },
-      {
-        id: 'demo-api-error',
-        severity: 'critical',
-        category: 'functionality',
-        title: 'Unhandled GitHub API Failures',
-        description: 'Repository fetching lacks error boundaries, crashes app on API failures',
-        whyIssue: 'GitHub API can fail due to rate limits, network issues, or invalid tokens. Without proper error handling, the entire app becomes unusable',
-        intendedBehavior: 'Should gracefully handle API failures with user-friendly error messages and retry options',
-        actualBehavior: 'App crashes with white screen when GitHub API returns errors',
-        businessImpact: 'Users lose all progress, negative reviews, appears broken and unprofessional',
-        file: 'src/services/github.ts',
-        startLine: 45,
-        endLine: 52,
-        affectedCode: `const response = await fetch(url, { headers });
-const repos = await response.json();
-return repos;`,
-        surroundingContext: 'GitHub API service methods...',
-        fixStrategy: 'Implement comprehensive error handling with user feedback',
-        detailedSteps: [
-          'Add try-catch around all API calls',
-          'Check response.ok before parsing JSON',
-          'Implement error state management',
-          'Add retry logic for rate limits',
-          'Show user-friendly error messages'
-        ],
-        codeExample: `try {
-  const response = await fetch(url, { headers });
-  
-  if (!response.ok) {
-    if (response.status === 403) {
-      throw new Error('Rate limit exceeded. Please try again later.');
-    }
-    throw new Error(\`GitHub API error: \${response.status}\`);
-  }
-  
-  const repos = await response.json();
-  return repos;
-} catch (error) {
-  console.error('GitHub API failed:', error);
-  throw error; // Re-throw for component handling
-}`,
-        testingSteps: [
-          'Test with invalid GitHub token',
-          'Test with network disconnected',
-          'Test with rate-limited API key',
-          'Verify error messages are user-friendly'
-        ],
-        relatedFiles: ['src/components/Dashboard.tsx', 'src/components/RepositoryAnalysis.tsx'],
-        dependencies: [],
-        riskLevel: 'high'
-      }
-    ];
-  };
-
-  const filteredIssues = issues.filter(issue => 
-    (filterSeverity === 'all' || issue.severity === filterSeverity) &&
-    (filterCategory === 'all' || issue.category === filterCategory)
-  );
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <div className="text-center">
-          <div className="liquid-loader mx-auto mb-4" />
-          <div className="text-xl font-medium text-white mb-2">🤖 Performing Deep Code Analysis</div>
-          <div className="text-sm text-gray-400">Reading source files and analyzing with AI...</div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!openaiKey && issues.length === 0) {
-    return (
-      <div className="prismatic p-8 text-center">
-        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-yellow-400 to-orange-400 flex items-center justify-center mx-auto mb-6 glow-neon">
-          <Key className="w-8 h-8 text-white" />
-        </div>
-        <h3 className="text-2xl font-bold text-white mb-4">OpenAI API Key Required</h3>
-        <p className="text-gray-300 mb-6 max-w-2xl mx-auto">
-          Deep code analysis requires OpenAI integration for semantic understanding of your codebase.
-        </p>
-        <div className="bg-black/30 rounded-xl p-6 text-left max-w-lg mx-auto">
-          <div className="font-medium mb-3 text-white">🚀 What you'll get with API key:</div>
-          <ul className="space-y-2 text-gray-300 text-sm">
-            <li className="flex items-start gap-2">
-              <CheckCircle className="w-4 h-4 text-green-400 mt-0.5 flex-shrink-0" />
-              <span>Exact line-by-line issue identification</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <CheckCircle className="w-4 h-4 text-green-400 mt-0.5 flex-shrink-0" />
-              <span>WHY each issue is a problem (not just what)</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <CheckCircle className="w-4 h-4 text-green-400 mt-0.5 flex-shrink-0" />
-              <span>Intended vs actual behavior analysis</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <CheckCircle className="w-4 h-4 text-green-400 mt-0.5 flex-shrink-0" />
-              <span>Copy-paste code fixes with explanations</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <CheckCircle className="w-4 h-4 text-green-400 mt-0.5 flex-shrink-0" />
-              <span>Business impact assessment</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <CheckCircle className="w-4 h-4 text-green-400 mt-0.5 flex-shrink-0" />
-              <span>Cross-file dependency analysis</span>
-            </li>
-          </ul>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-6">
-      {/* Demo Mode Notice */}
-      {!openaiKey && (
-        <div className="prismatic p-4 border-l-4 border-yellow-500">
-          <div className="flex items-center gap-2 text-yellow-400 mb-2">
-            <AlertTriangle className="w-5 h-5" />
-            <strong>Demo Mode</strong>
-          </div>
-          <p className="text-sm text-gray-300">
-            Showing sample code analysis. Add your OpenAI API key for real-time analysis of your repository.
-          </p>
-        </div>
-      )}
-
-      {/* Filters */}
-      <div className="flex flex-wrap gap-4">
-        <select 
-          value={filterSeverity} 
-          onChange={(e) => setFilterSeverity(e.target.value)}
-          className="px-4 py-2 glass rounded-xl text-white border-0 focus:ring-2 focus:ring-blue-400 focus:outline-none"
-        >
-          <option value="all">All Severities</option>
-          <option value="critical">Critical</option>
-          <option value="major">Major</option>
-          <option value="minor">Minor</option>
-        </select>
-        
-        <select 
-          value={filterCategory} 
-          onChange={(e) => setFilterCategory(e.target.value)}
-          className="px-4 py-2 glass rounded-xl text-white border-0 focus:ring-2 focus:ring-blue-400 focus:outline-none"
-        >
-          <option value="all">All Categories</option>
-          <option value="functionality">Functionality</option>
-          <option value="security">Security</option>
-          <option value="performance">Performance</option>
-          <option value="architecture">Architecture</option>
-          <option value="maintainability">Maintainability</option>
-        </select>
-
-        <div className="ml-auto text-sm text-gray-400 flex items-center gap-2">
-          <span>{filteredIssues.length} issues found</span>
-        </div>
-      </div>
-
-      {/* Issues List */}
-      <div className="space-y-4">
-        {filteredIssues.map((issue) => (
-          <div 
-            key={issue.id} 
-            className="prismatic rounded-2xl p-6 cursor-pointer hover:bg-white/5 transition-all duration-300"
-            onClick={() => setSelectedIssue(selectedIssue?.id === issue.id ? null : issue)}
-          >
-            {/* Issue Header */}
-            <div className="flex items-start justify-between mb-4">
-              <div className="flex-1">
-                <div className="flex items-center gap-3 mb-3">
-                  <span className={`px-3 py-1 rounded-full text-xs font-bold ${
-                    issue.severity === 'critical' ? 'bg-red-500/20 text-red-400 border border-red-500/30' :
-                    issue.severity === 'major' ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30' :
-                    'bg-yellow-500/20 text-yellow-400 border border-yellow-500/30'
-                  }`}>
-                    {issue.severity.toUpperCase()}
-                  </span>
-                  <span className="px-3 py-1 rounded-full text-xs font-medium bg-purple-500/20 text-purple-400 border border-purple-500/30 capitalize">
-                    {issue.category}
-                  </span>
-                  <span className="text-gray-400 text-sm">Lines {issue.startLine}-{issue.endLine}</span>
-                </div>
-                
-                <h3 className="font-bold text-xl text-white mb-2">{issue.title}</h3>
-                <p className="text-gray-300 mb-3 text-lg">{issue.description}</p>
-                
-                <div className="flex items-center gap-4 text-sm text-gray-400">
-                  <span className="flex items-center gap-1">
-                    <FileText className="w-4 h-4" />
-                    {issue.file}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <AlertTriangle className="w-4 h-4" />
-                    Risk: {issue.riskLevel}
-                  </span>
-                </div>
-              </div>
-              
-              <div className="text-right">
-                <button className="px-4 py-2 glass rounded-xl text-blue-400 hover:text-blue-300 hover:bg-blue-500/10 transition-all font-medium">
-                  {selectedIssue?.id === issue.id ? '📖 Hide Details' : '🔍 View Details'}
-                </button>
-              </div>
-            </div>
-
-            {/* Expanded Details */}
-            {selectedIssue?.id === issue.id && (
-              <motion.div 
-                className="border-t border-gray-600 pt-6 space-y-6"
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                transition={{ duration: 0.3 }}
-              >
-                {/* Why This Is An Issue */}
-                <div className="glass p-4 rounded-xl">
-                  <h4 className="font-bold text-red-400 mb-3 flex items-center gap-2">
-                    <AlertCircle className="w-5 h-5" />
-                    Why This Is A Problem
-                  </h4>
-                  <p className="text-gray-300">{issue.whyIssue}</p>
-                </div>
-
-                {/* Intended vs Actual */}
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div className="glass p-4 rounded-xl">
-                    <h4 className="font-bold text-green-400 mb-3 flex items-center gap-2">
-                      <CheckCircle className="w-5 h-5" />
-                      Intended Behavior
-                    </h4>
-                    <p className="text-gray-300">{issue.intendedBehavior}</p>
-                  </div>
-                  <div className="glass p-4 rounded-xl">
-                    <h4 className="font-bold text-orange-400 mb-3 flex items-center gap-2">
-                      <XCircle className="w-5 h-5" />
-                      Actual Behavior
-                    </h4>
-                    <p className="text-gray-300">{issue.actualBehavior}</p>
-                  </div>
-                </div>
-
-                {/* Business Impact */}
-                <div className="glass p-4 rounded-xl">
-                  <h4 className="font-bold text-purple-400 mb-3 flex items-center gap-2">
-                    <Building className="w-5 h-5" />
-                    Business Impact
-                  </h4>
-                  <p className="text-gray-300">{issue.businessImpact}</p>
-                </div>
-
-                {/* Code Context */}
-                <div className="glass p-4 rounded-xl">
-                  <h4 className="font-bold text-blue-400 mb-3 flex items-center gap-2">
-                    <Code className="w-5 h-5" />
-                    Affected Code
-                  </h4>
-                  <pre className="bg-black/50 rounded-xl p-4 text-sm overflow-x-auto border border-gray-700">
-                    <code className="text-gray-300">{issue.affectedCode}</code>
-                  </pre>
-                </div>
-
-                {/* Fix Implementation */}
-                <div className="glass p-4 rounded-xl">
-                  <h4 className="font-bold text-green-400 mb-3 flex items-center gap-2">
-                    <Rocket className="w-5 h-5" />
-                    How To Fix
-                  </h4>
-                  <p className="text-gray-300 mb-4">{issue.fixStrategy}</p>
-                  
-                  <div className="space-y-3 mb-6">
-                    <h5 className="font-medium text-white">Step-by-step instructions:</h5>
-                    {issue.detailedSteps.map((step, index) => (
-                      <div key={index} className="flex items-start gap-3">
-                        <span className="bg-blue-500/20 text-blue-400 rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold flex-shrink-0">
-                          {index + 1}
-                        </span>
-                        <span className="text-gray-300">{step}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="bg-green-900/20 rounded-xl p-4 border border-green-500/30">
-                    <div className="flex justify-between items-center mb-3">
-                      <span className="text-green-400 font-bold flex items-center gap-2">
-                        <Sparkles className="w-4 h-4" />
-                        Fixed Code
-                      </span>
-                      <button 
-                        onClick={() => navigator.clipboard.writeText(issue.codeExample)}
-                        className="px-3 py-1 bg-green-500/20 text-green-400 rounded-lg hover:bg-green-500/30 transition-all text-sm font-medium"
-                      >
-                        📋 Copy
-                      </button>
-                    </div>
-                    <pre className="text-sm overflow-x-auto">
-                      <code className="text-green-300">{issue.codeExample}</code>
-                    </pre>
-                  </div>
-                </div>
-
-                {/* Testing Steps */}
-                <div className="glass p-4 rounded-xl">
-                  <h4 className="font-bold text-yellow-400 mb-3 flex items-center gap-2">
-                    <Award className="w-5 h-5" />
-                    How To Test Fix
-                  </h4>
-                  <ul className="space-y-2">
-                    {issue.testingSteps.map((step, index) => (
-                      <li key={index} className="text-gray-300 flex items-start gap-2">
-                        <span className="text-yellow-400 font-bold">•</span>
-                        {step}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </motion.div>
-            )}
-          </div>
-        ))}
-      </div>
-
-      {filteredIssues.length === 0 && (
-        <div className="text-center py-16">
-          <div className="text-6xl mb-6">🎉</div>
-          <h3 className="text-3xl font-bold text-white mb-4">No Critical Issues Found!</h3>
-          <p className="text-gray-400 text-lg">Your code is looking solid. Keep up the excellent work!</p>
-        </div>
-      )}
-    </div>
-  );
-};
-
 const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ 
   repo, 
   user, 
@@ -689,8 +133,6 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
         releases: []
       });
 
-      // Automatically start AI analysis
-      await performAIAnalysis();
     } catch (error) {
       console.error('Failed to load repository analysis:', error);
     } finally {
@@ -707,6 +149,10 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
         githubService['token']
       );
 
+      if (files.length === 0) {
+        throw new Error('No source files found for analysis');
+      }
+
       const mvpResult = await aiAnalysisService.analyzeWithOpenAI(
         files,
         repo.name,
@@ -716,6 +162,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
       setMvpAnalysis(mvpResult);
     } catch (error) {
       console.error('AI analysis failed:', error);
+      alert('AI analysis failed. Please check your OpenAI API key and try again.');
     } finally {
       setAiLoading(false);
     }
@@ -1283,17 +730,11 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                           className="px-8 py-4 bg-gradient-to-r from-blue-500 to-purple-500 rounded-xl font-bold text-white hover:scale-105 transition-transform glow-neon morph-button"
                         >
                           <Key className="w-5 h-5 inline mr-3" />
-                          Add OpenAI API Key for Enhanced Analysis
+                          Add OpenAI API Key for Analysis
                         </button>
                         <p className="text-gray-500 text-sm">
-                          Or continue with basic analysis (no API key required)
+                          OpenAI API key required for intelligent code analysis
                         </p>
-                        <button
-                          onClick={performAIAnalysis}
-                          className="px-6 py-3 glass rounded-xl text-white hover:bg-gray-700/20 transition-all magnetic"
-                        >
-                          Continue with Basic Analysis
-                        </button>
                       </div>
                     ) : (
                       <div className="max-w-md mx-auto space-y-4">
@@ -1329,8 +770,8 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
               </div>
             )}
 
-            {/* Traditional Stats (if MVP analysis is loaded) */}
-            {mvpAnalysis && (
+            {/* Real GitHub Stats */}
+            {analysis && (
               <>
                 {/* Quick Stats */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -1338,19 +779,19 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                     { 
                       icon: GitBranch, 
                       label: "Branches", 
-                      value: analysis?.branches?.length || 0, 
+                      value: analysis.branches.length, 
                       color: "from-blue-400 to-cyan-400" 
                     },
                     { 
                       icon: Hash, 
                       label: "Issues", 
-                      value: analysis?.issues?.length || 0, 
+                      value: analysis.issues.length, 
                       color: "from-red-400 to-pink-400" 
                     },
                     { 
                       icon: FileText, 
                       label: "Pull Requests", 
-                      value: analysis?.pullRequests?.length || 0, 
+                      value: analysis.pullRequests.length, 
                       color: "from-green-400 to-emerald-400" 
                     },
                     { 
@@ -1426,7 +867,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                     </div>
                     
                     <div className="space-y-4">
-                      {analysis?.commits?.slice(0, 5).map((commit, index) => (
+                      {analysis.commits.slice(0, 5).map((commit, index) => (
                         <div key={commit.sha} className="glass p-4 rounded-xl">
                           <div className="flex items-start gap-3">
                             <img
@@ -1455,16 +896,17 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
           </div>
         )}
 
-        {/* Deep Code Analysis Tab */}
+        {/* Other tabs remain the same */}
         {activeTab === 'code' && (
-          <DeepCodeAnalysisTab 
-            repo={repo}
-            token={githubService['token']}
-            openaiKey={openaiKey || undefined}
-          />
+          <div className="text-center py-16">
+            <Code className="w-24 h-24 text-gray-600 mx-auto mb-6" />
+            <h3 className="text-3xl font-bold text-white mb-4">Code Analysis</h3>
+            <p className="text-gray-400 text-lg">
+              Deep code analysis features coming next...
+            </p>
+          </div>
         )}
 
-        {/* Other tabs remain the same */}
         {activeTab === 'activity' && (
           <div className="text-center py-16">
             <Activity className="w-24 h-24 text-gray-600 mx-auto mb-6" />

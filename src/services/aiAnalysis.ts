@@ -97,7 +97,7 @@ class AIAnalysisService {
 
   async analyzeWithOpenAI(files: FileContent[], repoName: string, description?: string): Promise<MVPAnalysis> {
     if (!this.openaiApiKey) {
-      return this.generateMockAnalysis(files, repoName, description);
+      throw new Error('OpenAI API key is required for analysis');
     }
 
     try {
@@ -175,119 +175,8 @@ Focus on:
       throw new Error('Failed to parse OpenAI response');
     } catch (error) {
       console.error('OpenAI analysis failed:', error);
-      return this.generateMockAnalysis(files, repoName, description);
+      throw error;
     }
-  }
-
-  private generateMockAnalysis(files: FileContent[], repoName: string, description?: string): MVPAnalysis {
-    // Generate intelligent mock analysis based on actual file structure
-    const hasReact = files.some(f => f.content.includes('react') || f.path.includes('jsx') || f.path.includes('tsx'));
-    const hasNode = files.some(f => f.path === 'package.json');
-    const hasPython = files.some(f => f.path.endsWith('.py') || f.path === 'requirements.txt');
-    const hasDatabase = files.some(f => f.content.toLowerCase().includes('database') || f.content.includes('sql'));
-    const hasAPI = files.some(f => f.content.includes('api') || f.content.includes('fetch') || f.content.includes('axios'));
-    const hasTests = files.some(f => f.path.includes('test') || f.path.includes('spec'));
-    const hasDocumentation = files.some(f => f.path.toLowerCase().includes('readme'));
-
-    let inferredPurpose = "Software project";
-    let currentState = "Basic project structure";
-    let completionLevel = 30;
-    let workingFeatures: string[] = [];
-    let missingFeatures: string[] = [];
-
-    if (hasReact && hasNode) {
-      inferredPurpose = "Modern web application with React frontend";
-      workingFeatures.push("React component structure", "Modern build system");
-      if (!hasAPI) missingFeatures.push("Backend API integration");
-      if (!hasDatabase) missingFeatures.push("Data persistence layer");
-      completionLevel = 45;
-    }
-
-    if (hasPython) {
-      inferredPurpose = "Python application or data processing tool";
-      workingFeatures.push("Python runtime environment");
-      if (!hasTests) missingFeatures.push("Test coverage");
-      completionLevel = 35;
-    }
-
-    if (hasAPI) {
-      workingFeatures.push("API integration");
-      completionLevel += 15;
-    }
-
-    if (hasDatabase) {
-      workingFeatures.push("Database integration");
-      completionLevel += 10;
-    }
-
-    if (hasTests) {
-      workingFeatures.push("Test suite");
-      completionLevel += 20;
-    } else {
-      missingFeatures.push("Comprehensive testing");
-    }
-
-    if (!hasDocumentation) {
-      missingFeatures.push("Documentation");
-    }
-
-    // Special case for STACKS project
-    if (repoName.toLowerCase().includes('stacks') || description?.toLowerCase().includes('github')) {
-      return {
-        inferredPurpose: "Premium GitHub repository analyzer with AI-powered insights and developer intelligence platform",
-        currentState: "Beautiful landing page + repository selection interface. Missing core analysis functionality.",
-        completionLevel: 35,
-        workingFeatures: [
-          "GitHub OAuth & PAT authentication",
-          "Repository loading (public/private)",
-          "Professional glassmorphism UI",
-          "Repository search & filtering",
-          "Real GitHub API integration"
-        ],
-        missingFeatures: [
-          "Actual code analysis engine",
-          "AI-powered insights generation",
-          "Repository file parsing",
-          "Performance recommendations",
-          "Code quality metrics",
-          "Technical debt assessment"
-        ],
-        shouldRemove: [
-          "Molecular particle animations (performance overhead)",
-          "Mock developer intelligence scores",
-          "Placeholder analytics data",
-          "Unused dashboard tabs"
-        ],
-        nextPriority: "Build real code analysis - fetch source files and analyze with OpenAI",
-        technicalDebt: [
-          "Remove mock data and placeholder content",
-          "Implement proper error handling for API failures",
-          "Add loading states for all async operations",
-          "Optimize bundle size by removing unused animations"
-        ],
-        architectureScore: 75,
-        recommendations: [
-          "Implement OpenAI integration for code analysis",
-          "Add file tree visualization component",
-          "Create code quality scoring algorithm",
-          "Build export functionality for analysis reports",
-          "Add caching layer for GitHub API responses"
-        ]
-      };
-    }
-
-    return {
-      inferredPurpose,
-      currentState,
-      completionLevel,
-      workingFeatures,
-      missingFeatures,
-      shouldRemove: ["Unused dependencies", "Dead code"],
-      nextPriority: "Implement core functionality",
-      technicalDebt: ["Add error handling", "Improve code organization"],
-      architectureScore: Math.min(completionLevel + 20, 85),
-      recommendations: ["Add comprehensive testing", "Improve documentation", "Implement CI/CD"]
-    };
   }
 }
 
