@@ -155,10 +155,11 @@ const OverviewTab: React.FC<RepositoryAnalysisProps> = ({
       // Set the API key in the service
       aiAnalysisService.setOpenAIKey(apiKey);
       
-      // Fetch repository files
+      // Fetch repository files using stored GitHub token
+      const githubToken = githubService.getToken();
       const files = await aiAnalysisService.fetchRepositoryFiles(
         repo.full_name,
-        githubService['token']
+        githubToken
       );
 
       if (files.length === 0) {

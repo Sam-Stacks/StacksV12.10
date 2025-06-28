@@ -16,6 +16,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { GitHubUser, GitHubRepo } from '../types/github';
+import { githubService } from '../services/github';
 import OverviewTab from './OverviewTab';
 import CodeAnalysisTab from './CodeAnalysisTab';
 
@@ -57,6 +58,12 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
     };
     return colors[language] || '#6b7280';
   };
+
+  // Get stored GitHub token from service
+  const githubToken = githubService.getToken();
+  
+  // Get OpenAI API key from environment
+  const openaiKey = import.meta.env.VITE_OPENAI_API_KEY;
 
   return (
     <div className="min-h-screen bg-black cyber-grid">
@@ -208,8 +215,8 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
           {activeTab === 'code' && (
             <CodeAnalysisTab 
               repository={repo}
-              githubToken={undefined} // Will be passed from service
-              openaiKey={import.meta.env.VITE_OPENAI_API_KEY}
+              githubToken={githubToken} // ✅ Now properly passes stored token
+              openaiKey={openaiKey} // ✅ Uses environment variable
             />
           )}
 

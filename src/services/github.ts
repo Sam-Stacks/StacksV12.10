@@ -9,6 +9,11 @@ class GitHubService {
     this.token = token;
   }
 
+  // Add getter method to access stored token
+  getToken(): string | undefined {
+    return this.token;
+  }
+
   private getHeaders() {
     const headers: Record<string, string> = {
       'Accept': 'application/vnd.github.v3+json',
