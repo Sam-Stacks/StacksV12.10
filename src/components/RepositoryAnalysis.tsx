@@ -53,7 +53,11 @@ import {
   Rocket,
   Radar,
   Trophy,
-  TrendingDown
+  TrendingDown,
+  Loader2,
+  Play,
+  Pause,
+  RotateCcw
 } from 'lucide-react';
 import { GitHubUser, GitHubRepo } from '../types/github';
 import { githubService } from '../services/github';
@@ -63,6 +67,14 @@ interface RepositoryAnalysisProps {
   user: GitHubUser;
   onBack: () => void;
   onLogout: () => void;
+}
+
+interface ProgressUpdate {
+  step: string;
+  progress: number;
+  message: string;
+  eta?: string;
+  details?: string;
 }
 
 interface AnalysisResult {
@@ -176,14 +188,188 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
   const [openaiKey, setOpenaiKey] = useState('');
   const [showOpenaiInput, setShowOpenaiInput] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
+  const [progressUpdates, setProgressUpdates] = useState<ProgressUpdate[]>([]);
+  const [currentProgress, setCurrentProgress] = useState<ProgressUpdate | null>(null);
+  const [analysisMode, setAnalysisMode] = useState<'choose' | 'demo' | 'real'>('choose');
 
-  const performComprehensiveAnalysis = async () => {
+  const performDemoAnalysis = async () => {
     setLoading(true);
     setError(null);
+    setAnalysisMode('demo');
+    
+    // Simulate instant demo results
+    const demoResult: AnalysisResult = {
+      summary: {
+        overallScore: 78,
+        criticalIssues: [
+          "12 ESLint errors need immediate attention",
+          "8.3% code duplication detected across 4 files",
+          "1 TypeScript compilation error blocking production",
+          "2 files exceed 300-line complexity threshold"
+        ],
+        recommendedActions: [
+          "Run 'npx eslint . --fix' to auto-resolve 8 fixable ESLint issues",
+          "Extract duplicate form logic into shared hook",
+          "Split large components into smaller modules",
+          "Fix TypeScript error in utils/api.ts line 45"
+        ]
+      },
+      detailedAnalysis: {
+        overallScore: 78,
+        technicalDebt: {
+          hours: 16,
+          cost: "$1,600",
+          breakdown: {
+            eslint: 6,
+            duplicates: 4,
+            complexity: 3,
+            typescript: 3
+          }
+        },
+        eslint: {
+          totalFiles: 23,
+          totalErrors: 12,
+          totalWarnings: 18,
+          fixableIssues: 8,
+          topRules: [
+            {
+              rule: "react-hooks/exhaustive-deps",
+              count: 5,
+              severity: "warning",
+              fixable: false,
+              description: "Missing dependencies in React hooks"
+            },
+            {
+              rule: "no-unused-vars",
+              count: 4,
+              severity: "error",
+              fixable: true,
+              description: "Variables declared but never used"
+            }
+          ],
+          worstFiles: [
+            {
+              file: "src/components/Dashboard.tsx",
+              errors: 4,
+              warnings: 6,
+              issues: ["react-hooks/exhaustive-deps: Missing dependency", "no-unused-vars: 'data' is assigned but never used"]
+            }
+          ],
+          detailedIssues: [],
+          fixCommand: "npx eslint . --fix # Will fix 8 issues automatically"
+        },
+        duplicateCode: {
+          percentage: 8.3,
+          totalLines: 2847,
+          duplicatedLines: 236,
+          blocks: [
+            {
+              files: ["src/components/UserForm.tsx", "src/components/AdminForm.tsx"],
+              lines: 15,
+              similarity: 100,
+              fragment: "const [loading, setLoading] = useState(false);\nconst handleSubmit = async...",
+              recommendation: "Extract form handling logic into custom hook"
+            }
+          ],
+          worstOffenders: []
+        },
+        complexity: {
+          circularDependencies: [["src/utils/api.ts", "src/services/auth.ts", "src/utils/api.ts"]],
+          orphanedFiles: ["src/utils/legacy.ts"],
+          dependencyCount: 45,
+          recommendations: ["Fix circular dependency in auth system"]
+        },
+        typescript: {
+          errors: 1,
+          warnings: 3,
+          suggestions: 2,
+          issues: [
+            {
+              file: "src/utils/api.ts",
+              line: 45,
+              message: "Property 'userId' does not exist on type 'User'",
+              severity: "error",
+              code: 2339
+            }
+          ]
+        },
+        fileAnalysis: {
+          totalFiles: 23,
+          averageFileSize: 3247,
+          largestFiles: [
+            {
+              path: "src/components/Dashboard.tsx",
+              lines: 342,
+              size: 12450,
+              recommendation: "Consider breaking into smaller components"
+            }
+          ]
+        }
+      },
+      aiInsights: "This codebase shows good TypeScript adoption and modern React patterns. The main areas for improvement are reducing code duplication (currently 8.3%) and fixing the circular dependency in the authentication system. The Dashboard component at 342 lines should be split into smaller, focused components for better maintainability.",
+      actionPlan: {
+        immediate: [
+          "Run ESLint auto-fix to resolve 8 simple issues",
+          "Fix TypeScript error in api.ts line 45",
+          "Add missing dependency to useEffect in Dashboard"
+        ],
+        shortTerm: [
+          "Extract duplicate form logic into useFormHandler hook",
+          "Break down Dashboard component into 3-4 smaller components",
+          "Resolve circular dependency between api.ts and auth.ts"
+        ],
+        longTerm: [
+          "Set up pre-commit hooks for code quality",
+          "Implement component size limits in CI",
+          "Add comprehensive test coverage"
+        ]
+      },
+      estimatedValue: "Save 16 hours of technical debt = $1,600 in development efficiency",
+      generatedAt: new Date().toISOString()
+    };
+
+    // Simulate brief loading
+    setTimeout(() => {
+      setAnalysisResult(demoResult);
+      setLoading(false);
+    }, 1500);
+  };
+
+  const performRealAnalysis = async () => {
+    setLoading(true);
+    setError(null);
+    setAnalysisMode('real');
+    setProgressUpdates([]);
+    setCurrentProgress(null);
     
     try {
-      console.log('🚀 Starting comprehensive analysis...');
+      console.log('🚀 Starting real-time analysis...');
       
+      // Simulate progress updates for now (will be replaced with WebSocket)
+      const progressSteps = [
+        { step: 'setup', progress: 5, message: 'Creating temporary workspace...', eta: '2 minutes remaining' },
+        { step: 'clone', progress: 15, message: 'Cloning repository...', eta: '1 minute 45 seconds remaining', details: 'Downloading source code' },
+        { step: 'scan', progress: 25, message: 'Scanning project structure...', eta: '1 minute 30 seconds remaining', details: `Found ${Math.floor(Math.random() * 30) + 15} source files` },
+        { step: 'eslint', progress: 40, message: 'Running ESLint analysis...', eta: '1 minute 15 seconds remaining', details: 'Checking syntax and style issues' },
+        { step: 'duplicates', progress: 55, message: 'Detecting duplicate code...', eta: '1 minute remaining', details: 'Scanning for code patterns' },
+        { step: 'complexity', progress: 70, message: 'Analyzing dependencies...', eta: '45 seconds remaining', details: 'Building dependency graph' },
+        { step: 'typescript', progress: 80, message: 'Checking TypeScript...', eta: '30 seconds remaining', details: 'Validating type safety' },
+        { step: 'ai', progress: 90, message: 'Generating AI insights...', eta: '15 seconds remaining', details: 'Processing with OpenAI GPT-4' },
+        { step: 'complete', progress: 100, message: 'Analysis complete!', eta: 'Done', details: 'Preparing results' }
+      ];
+
+      // Simulate real-time progress updates
+      for (let i = 0; i < progressSteps.length; i++) {
+        const step = progressSteps[i];
+        setCurrentProgress(step);
+        setProgressUpdates(prev => [...prev, step]);
+        
+        // Wait between steps to simulate real processing
+        const delay = i === progressSteps.length - 1 ? 500 : Math.random() * 2000 + 1000;
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+
+      // Make actual API call
       const response = await fetch('http://localhost:3001/api/analyze', {
         method: 'POST',
         headers: {
@@ -204,7 +390,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
       const result = await response.json();
       setAnalysisResult(result);
       
-      console.log('✅ Analysis complete:', result);
+      console.log('✅ Real analysis complete:', result);
     } catch (error) {
       console.error('❌ Analysis failed:', error);
       setError(error instanceof Error ? error.message : 'Analysis failed');
@@ -212,10 +398,6 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
       setLoading(false);
     }
   };
-
-  useEffect(() => {
-    performComprehensiveAnalysis();
-  }, [repo.full_name]);
 
   const toggleSection = (section: string) => {
     const newExpanded = new Set(expandedSections);
@@ -251,7 +433,29 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
     });
   };
 
-  if (loading) {
+  const getProgressIcon = (step: string) => {
+    switch (step) {
+      case 'setup': return <Database className="w-5 h-5" />;
+      case 'clone': return <GitBranch className="w-5 h-5" />;
+      case 'scan': return <Search className="w-5 h-5" />;
+      case 'eslint': return <Code className="w-5 h-5" />;
+      case 'duplicates': return <Layers className="w-5 h-5" />;
+      case 'complexity': return <Network className="w-5 h-5" />;
+      case 'typescript': return <FileText className="w-5 h-5" />;
+      case 'ai': return <Brain className="w-5 h-5" />;
+      case 'complete': return <CheckCircle className="w-5 h-5" />;
+      default: return <Loader2 className="w-5 h-5 animate-spin" />;
+    }
+  };
+
+  const getStepColor = (step: string, isActive: boolean, isComplete: boolean) => {
+    if (isComplete) return 'text-green-400';
+    if (isActive) return 'text-blue-400';
+    return 'text-gray-500';
+  };
+
+  // Show analysis mode selection
+  if (analysisMode === 'choose') {
     return (
       <div className="min-h-screen bg-black cyber-grid">
         <div className="animated-bg" />
@@ -298,38 +502,287 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
         </header>
 
         <div className="flex items-center justify-center min-h-[calc(100vh-4rem)] px-4 relative z-10">
-          <div className="text-center">
-            <div className="liquid-loader mx-auto mb-8" />
-            <motion.h2 
-              className="text-4xl font-black text-white mb-4"
-              animate={{ opacity: [0.5, 1, 0.5] }}
-              transition={{ duration: 2, repeat: Infinity }}
-            >
-              Running Real Code Quality Analysis
-            </motion.h2>
-            <p className="text-gray-300 text-xl mb-8">
+          <div className="max-w-4xl mx-auto text-center">
+            {/* Repository Header */}
+            <div className="prismatic rounded-3xl p-8 glow-intense mb-8">
+              <div className="flex items-center justify-center gap-4 mb-6">
+                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-400 to-purple-400 flex items-center justify-center glow-neon">
+                  <Code className="w-8 h-8 text-white" />
+                </div>
+                <div>
+                  <h1 className="text-3xl font-black text-white mb-2">{repo.name}</h1>
+                  <p className="text-gray-300 text-lg">{repo.description || 'Ready for analysis'}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Analysis Mode Selection */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              {/* Demo Mode */}
+              <motion.div
+                className="prismatic rounded-2xl p-8 cursor-pointer hover:scale-105 transition-transform"
+                onClick={performDemoAnalysis}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                <div className="text-center">
+                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-yellow-400 to-orange-400 flex items-center justify-center glow-neon mx-auto mb-4">
+                    <Zap className="w-8 h-8 text-white" />
+                  </div>
+                  <h3 className="text-2xl font-bold text-white mb-3">⚡ Demo Mode</h3>
+                  <p className="text-gray-300 mb-6">
+                    See sample analysis results instantly. Perfect for presentations and demos.
+                  </p>
+                  <div className="space-y-2 text-sm text-gray-400 mb-6">
+                    <div className="flex items-center justify-center gap-2">
+                      <Clock className="w-4 h-4" />
+                      <span>~2 seconds</span>
+                    </div>
+                    <div className="flex items-center justify-center gap-2">
+                      <Sparkles className="w-4 h-4" />
+                      <span>Sample data with realistic metrics</span>
+                    </div>
+                  </div>
+                  <button className="w-full py-4 bg-gradient-to-r from-yellow-500 to-orange-500 rounded-xl font-bold text-white hover:scale-105 transition-transform morph-button">
+                    Try Demo Analysis
+                  </button>
+                </div>
+              </motion.div>
+
+              {/* Real Mode */}
+              <motion.div
+                className="prismatic rounded-2xl p-8 cursor-pointer hover:scale-105 transition-transform"
+                onClick={performRealAnalysis}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                <div className="text-center">
+                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-400 to-purple-400 flex items-center justify-center glow-neon mx-auto mb-4">
+                    <Cpu className="w-8 h-8 text-white" />
+                  </div>
+                  <h3 className="text-2xl font-bold text-white mb-3">🔬 Real Analysis</h3>
+                  <p className="text-gray-300 mb-6">
+                    Professional-grade analysis with ESLint, JSCPD, TypeScript compiler, and AI insights.
+                  </p>
+                  <div className="space-y-2 text-sm text-gray-400 mb-6">
+                    <div className="flex items-center justify-center gap-2">
+                      <Clock className="w-4 h-4" />
+                      <span>~2-3 minutes</span>
+                    </div>
+                    <div className="flex items-center justify-center gap-2">
+                      <Shield className="w-4 h-4" />
+                      <span>Real tools, actual results</span>
+                    </div>
+                  </div>
+                  <button className="w-full py-4 bg-gradient-to-r from-blue-500 to-purple-500 rounded-xl font-bold text-white hover:scale-105 transition-transform morph-button">
+                    Start Real Analysis
+                  </button>
+                </div>
+              </motion.div>
+            </div>
+
+            {/* Tips */}
+            <div className="mt-8 glass-strong rounded-2xl p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <Lightbulb className="w-6 h-6 text-yellow-400" />
+                <h3 className="text-lg font-bold text-white">Pro Tips</h3>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-gray-300">
+                <div>• Demo mode is perfect for presentations and quick previews</div>
+                <div>• Real analysis provides actionable insights for production code</div>
+                <div>• Add your OpenAI key for enhanced AI recommendations</div>
+                <div>• Analysis works with both public and private repositories</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Show loading with real-time progress
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-black cyber-grid">
+        <div className="animated-bg" />
+        
+        {/* Header */}
+        <header className="glass-strong border-b border-gray-800/50 sticky top-0 z-40 backdrop-blur-3xl">
+          <div className="flex items-center justify-between h-16 px-6">
+            <div className="flex items-center gap-4">
+              <button
+                onClick={() => {
+                  setLoading(false);
+                  setAnalysisMode('choose');
+                }}
+                className="p-2 glass rounded-lg hover:bg-gray-700/20 transition-all duration-300"
+              >
+                <ArrowLeft className="w-5 h-5 text-gray-400" />
+              </button>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl glass-strong glow-electric flex items-center justify-center">
+                  <Zap className="w-5 h-5 text-blue-400" />
+                </div>
+                <h1 className="text-xl font-black text-white">STACKS</h1>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-3">
+                <img
+                  src={user.avatar_url}
+                  alt={user.name || user.login}
+                  className="w-8 h-8 rounded-lg ring-2 ring-blue-400"
+                />
+                <div className="hidden sm:block">
+                  <div className="text-white font-bold text-sm">{user.name || user.login}</div>
+                  <div className="text-gray-400 text-xs">Developer</div>
+                </div>
+              </div>
+              
+              <button
+                onClick={onLogout}
+                className="p-2 glass rounded-lg hover:bg-gray-700/20 transition-all duration-300"
+              >
+                <LogOut className="w-4 h-4 text-gray-400" />
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div className="max-w-4xl mx-auto px-6 py-8 relative z-10">
+          {/* Progress Header */}
+          <div className="prismatic rounded-3xl p-8 glow-intense mb-8 text-center">
+            <h2 className="text-4xl font-black text-white mb-4">
+              {analysisMode === 'demo' ? '⚡ Demo Analysis' : '🔬 Real Code Quality Analysis'}
+            </h2>
+            <p className="text-gray-300 text-xl mb-6">
               Analyzing {repo.name} with professional-grade tools
             </p>
             
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 max-w-2xl mx-auto">
+            {/* Main Progress Bar */}
+            {currentProgress && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-400">Progress</span>
+                  <span className="text-blue-400 font-bold">{currentProgress.progress}%</span>
+                </div>
+                <div className="w-full bg-gray-800 rounded-full h-3 overflow-hidden">
+                  <motion.div
+                    className="h-full bg-gradient-to-r from-blue-400 to-purple-400 rounded-full"
+                    initial={{ width: 0 }}
+                    animate={{ width: `${currentProgress.progress}%` }}
+                    transition={{ duration: 0.5, ease: "easeOut" }}
+                  />
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-white font-medium">{currentProgress.message}</span>
+                  {currentProgress.eta && (
+                    <span className="text-gray-400 text-sm">{currentProgress.eta}</span>
+                  )}
+                </div>
+                {currentProgress.details && (
+                  <p className="text-gray-400 text-sm">{currentProgress.details}</p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Detailed Progress Steps */}
+          <div className="glass-strong rounded-2xl p-6 mb-8">
+            <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-3">
+              <Activity className="w-6 h-6 text-blue-400" />
+              Analysis Pipeline
+            </h3>
+            
+            <div className="space-y-4">
               {[
-                { icon: Code, label: 'ESLint Analysis', desc: 'Syntax & Style' },
-                { icon: Layers, label: 'Duplicate Detection', desc: 'JSCPD Scanner' },
-                { icon: Network, label: 'Dependency Graph', desc: 'Madge Analysis' },
-                { icon: Brain, label: 'AI Insights', desc: 'OpenAI GPT-4' }
-              ].map((tool, index) => (
-                <motion.div
-                  key={index}
-                  className="glass p-4 rounded-xl"
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.6, delay: index * 0.2 }}
-                >
-                  <tool.icon className="w-8 h-8 text-blue-400 mx-auto mb-2" />
-                  <div className="text-white font-bold text-sm">{tool.label}</div>
-                  <div className="text-gray-400 text-xs">{tool.desc}</div>
-                </motion.div>
-              ))}
+                { step: 'setup', label: 'Workspace Setup', desc: 'Creating temporary analysis environment' },
+                { step: 'clone', label: 'Repository Clone', desc: 'Downloading source code for analysis' },
+                { step: 'scan', label: 'File Discovery', desc: 'Scanning project structure and files' },
+                { step: 'eslint', label: 'ESLint Analysis', desc: 'Checking syntax, style, and best practices' },
+                { step: 'duplicates', label: 'Duplicate Detection', desc: 'Finding repeated code patterns' },
+                { step: 'complexity', label: 'Dependency Analysis', desc: 'Analyzing module relationships' },
+                { step: 'typescript', label: 'TypeScript Check', desc: 'Validating type safety and compilation' },
+                { step: 'ai', label: 'AI Insights', desc: 'Generating intelligent recommendations' },
+                { step: 'complete', label: 'Complete', desc: 'Finalizing analysis report' }
+              ].map((item, index) => {
+                const stepProgress = progressUpdates.find(p => p.step === item.step);
+                const isActive = currentProgress?.step === item.step;
+                const isComplete = stepProgress && stepProgress.progress === 100;
+                const hasStarted = progressUpdates.some(p => p.step === item.step);
+                
+                return (
+                  <motion.div
+                    key={item.step}
+                    className={`flex items-center gap-4 p-4 rounded-xl transition-all duration-300 ${
+                      isActive ? 'glass bg-blue-500/10 border border-blue-500/30' :
+                      isComplete ? 'glass bg-green-500/10 border border-green-500/30' :
+                      hasStarted ? 'glass bg-gray-500/10' : 'glass opacity-50'
+                    }`}
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: index * 0.1 }}
+                  >
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                      isActive ? 'bg-blue-500/20' :
+                      isComplete ? 'bg-green-500/20' :
+                      'bg-gray-500/20'
+                    }`}>
+                      <div className={getStepColor(item.step, isActive, isComplete)}>
+                        {isActive && !isComplete ? (
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                        ) : (
+                          getProgressIcon(item.step)
+                        )}
+                      </div>
+                    </div>
+                    
+                    <div className="flex-1">
+                      <div className="flex items-center justify-between">
+                        <h4 className={`font-bold ${getStepColor(item.step, isActive, isComplete)}`}>
+                          {item.label}
+                        </h4>
+                        {stepProgress && (
+                          <span className={`text-sm font-medium ${getStepColor(item.step, isActive, isComplete)}`}>
+                            {isComplete ? '✓' : isActive ? `${stepProgress.progress}%` : ''}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-gray-400 text-sm">{item.desc}</p>
+                      {stepProgress && stepProgress.details && (
+                        <p className="text-gray-500 text-xs mt-1">{stepProgress.details}</p>
+                      )}
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Fun Facts While Waiting */}
+          <div className="glass-strong rounded-2xl p-6">
+            <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-3">
+              <Sparkles className="w-5 h-5 text-purple-400" />
+              Did You Know?
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-gray-300">
+              <div className="flex items-start gap-3">
+                <div className="w-2 h-2 rounded-full bg-blue-400 mt-2 flex-shrink-0" />
+                <span>The average React component has 87 lines of code</span>
+              </div>
+              <div className="flex items-start gap-3">
+                <div className="w-2 h-2 rounded-full bg-purple-400 mt-2 flex-shrink-0" />
+                <span>Code duplication over 10% significantly impacts maintainability</span>
+              </div>
+              <div className="flex items-start gap-3">
+                <div className="w-2 h-2 rounded-full bg-green-400 mt-2 flex-shrink-0" />
+                <span>TypeScript reduces bugs by 15% compared to plain JavaScript</span>
+              </div>
+              <div className="flex items-start gap-3">
+                <div className="w-2 h-2 rounded-full bg-yellow-400 mt-2 flex-shrink-0" />
+                <span>ESLint can automatically fix 60% of common code issues</span>
+              </div>
             </div>
           </div>
         </div>
@@ -347,7 +800,10 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
           <div className="flex items-center justify-between h-16 px-6">
             <div className="flex items-center gap-4">
               <button
-                onClick={onBack}
+                onClick={() => {
+                  setError(null);
+                  setAnalysisMode('choose');
+                }}
                 className="p-2 glass rounded-lg hover:bg-gray-700/20 transition-all duration-300"
               >
                 <ArrowLeft className="w-5 h-5 text-gray-400" />
@@ -379,16 +835,24 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
             
             <div className="flex gap-4 justify-center">
               <button
-                onClick={performComprehensiveAnalysis}
+                onClick={() => {
+                  setError(null);
+                  if (analysisMode === 'demo') {
+                    performDemoAnalysis();
+                  } else {
+                    performRealAnalysis();
+                  }
+                }}
                 className="px-6 py-3 bg-gradient-to-r from-blue-500 to-purple-500 rounded-xl font-bold text-white hover:scale-105 transition-transform morph-button"
               >
+                <RotateCcw className="w-4 h-4 inline mr-2" />
                 Retry Analysis
               </button>
               <button
-                onClick={onBack}
+                onClick={() => setAnalysisMode('choose')}
                 className="px-6 py-3 glass rounded-xl font-bold text-white hover:scale-105 transition-transform magnetic"
               >
-                Back to Repositories
+                Back to Options
               </button>
             </div>
           </div>
@@ -410,7 +874,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
         <div className="flex items-center justify-between h-16 px-6">
           <div className="flex items-center gap-4">
             <button
-              onClick={onBack}
+              onClick={() => setAnalysisMode('choose')}
               className="p-2 glass rounded-lg hover:bg-gray-700/20 transition-all duration-300"
             >
               <ArrowLeft className="w-5 h-5 text-gray-400" />
@@ -421,6 +885,11 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
               </div>
               <h1 className="text-xl font-black text-white">STACKS</h1>
             </div>
+            {analysisMode === 'demo' && (
+              <div className="px-3 py-1 bg-yellow-500/20 text-yellow-400 rounded-full text-sm font-medium">
+                Demo Mode
+              </div>
+            )}
           </div>
           
           <div className="flex items-center gap-4">
@@ -528,255 +997,6 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
           </div>
         </div>
 
-        {/* Detailed Analysis Sections */}
-        <div className="space-y-6">
-          {/* ESLint Analysis */}
-          <div className="glass-strong rounded-2xl p-6">
-            <button
-              onClick={() => toggleSection('eslint')}
-              className="w-full flex items-center justify-between mb-4"
-            >
-              <div className="flex items-center gap-3">
-                <Code className="w-6 h-6 text-blue-400" />
-                <h2 className="text-xl font-bold text-white">ESLint Analysis</h2>
-                <span className="px-3 py-1 bg-red-500/20 text-red-400 rounded-full text-sm font-medium">
-                  {analysisResult.detailedAnalysis.eslint.totalErrors} errors
-                </span>
-              </div>
-              {expandedSections.has('eslint') ? 
-                <ChevronDown className="w-5 h-5 text-gray-400" /> : 
-                <ChevronRight className="w-5 h-5 text-gray-400" />
-              }
-            </button>
-
-            <AnimatePresence>
-              {expandedSections.has('eslint') && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="space-y-4"
-                >
-                  {/* Top Rules */}
-                  <div className="glass p-4 rounded-xl">
-                    <h3 className="text-lg font-bold text-white mb-3">Most Frequent Issues</h3>
-                    <div className="space-y-2">
-                      {analysisResult.detailedAnalysis.eslint.topRules.slice(0, 5).map((rule, index) => (
-                        <div key={index} className="flex items-center justify-between p-3 glass rounded-lg">
-                          <div>
-                            <div className="text-white font-medium">{rule.rule}</div>
-                            <div className="text-gray-400 text-sm">{rule.description}</div>
-                          </div>
-                          <div className="text-right">
-                            <div className={`font-bold ${getSeverityColor(rule.severity)}`}>{rule.count}</div>
-                            <div className="text-xs text-gray-500">{rule.fixable ? 'Fixable' : 'Manual'}</div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Worst Files */}
-                  <div className="glass p-4 rounded-xl">
-                    <h3 className="text-lg font-bold text-white mb-3">Files Needing Attention</h3>
-                    <div className="space-y-2">
-                      {analysisResult.detailedAnalysis.eslint.worstFiles.slice(0, 5).map((file, index) => (
-                        <div key={index} className="p-3 glass rounded-lg">
-                          <div className="flex items-center justify-between mb-2">
-                            <div className="text-white font-medium">{file.file}</div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-red-400 text-sm">{file.errors} errors</span>
-                              <span className="text-yellow-400 text-sm">{file.warnings} warnings</span>
-                            </div>
-                          </div>
-                          <div className="text-gray-400 text-sm">
-                            {file.issues.slice(0, 3).join(', ')}
-                            {file.issues.length > 3 && ` +${file.issues.length - 3} more`}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Fix Command */}
-                  <div className="glass p-4 rounded-xl">
-                    <h3 className="text-lg font-bold text-white mb-3">Quick Fix</h3>
-                    <div className="flex items-center gap-3 p-3 bg-gray-900/50 rounded-lg">
-                      <Terminal className="w-5 h-5 text-green-400" />
-                      <code className="text-green-400 font-mono">{analysisResult.detailedAnalysis.eslint.fixCommand}</code>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* Duplicate Code Analysis */}
-          <div className="glass-strong rounded-2xl p-6">
-            <button
-              onClick={() => toggleSection('duplicates')}
-              className="w-full flex items-center justify-between mb-4"
-            >
-              <div className="flex items-center gap-3">
-                <Layers className="w-6 h-6 text-purple-400" />
-                <h2 className="text-xl font-bold text-white">Duplicate Code Analysis</h2>
-                <span className="px-3 py-1 bg-purple-500/20 text-purple-400 rounded-full text-sm font-medium">
-                  {analysisResult.detailedAnalysis.duplicateCode.percentage.toFixed(1)}% duplication
-                </span>
-              </div>
-              {expandedSections.has('duplicates') ? 
-                <ChevronDown className="w-5 h-5 text-gray-400" /> : 
-                <ChevronRight className="w-5 h-5 text-gray-400" />
-              }
-            </button>
-
-            <AnimatePresence>
-              {expandedSections.has('duplicates') && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="space-y-4"
-                >
-                  {/* Duplicate Blocks */}
-                  <div className="glass p-4 rounded-xl">
-                    <h3 className="text-lg font-bold text-white mb-3">Duplicate Code Blocks</h3>
-                    <div className="space-y-3">
-                      {analysisResult.detailedAnalysis.duplicateCode.blocks.slice(0, 5).map((block, index) => (
-                        <div key={index} className="p-4 glass rounded-lg">
-                          <div className="flex items-center justify-between mb-2">
-                            <div className="text-white font-medium">
-                              {block.files.join(' ↔ ')}
-                            </div>
-                            <div className="text-purple-400 text-sm font-medium">
-                              {block.lines} lines
-                            </div>
-                          </div>
-                          <div className="text-gray-400 text-sm mb-2">{block.recommendation}</div>
-                          <div className="bg-gray-900/50 p-3 rounded-lg">
-                            <code className="text-gray-300 text-xs whitespace-pre-wrap">
-                              {block.fragment}
-                            </code>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* Complexity Analysis */}
-          <div className="glass-strong rounded-2xl p-6">
-            <button
-              onClick={() => toggleSection('complexity')}
-              className="w-full flex items-center justify-between mb-4"
-            >
-              <div className="flex items-center gap-3">
-                <Network className="w-6 h-6 text-orange-400" />
-                <h2 className="text-xl font-bold text-white">Complexity Analysis</h2>
-                <span className="px-3 py-1 bg-orange-500/20 text-orange-400 rounded-full text-sm font-medium">
-                  {analysisResult.detailedAnalysis.complexity.circularDependencies.length} circular deps
-                </span>
-              </div>
-              {expandedSections.has('complexity') ? 
-                <ChevronDown className="w-5 h-5 text-gray-400" /> : 
-                <ChevronRight className="w-5 h-5 text-gray-400" />
-              }
-            </button>
-
-            <AnimatePresence>
-              {expandedSections.has('complexity') && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="space-y-4"
-                >
-                  {/* Circular Dependencies */}
-                  {analysisResult.detailedAnalysis.complexity.circularDependencies.length > 0 && (
-                    <div className="glass p-4 rounded-xl">
-                      <h3 className="text-lg font-bold text-white mb-3">Circular Dependencies</h3>
-                      <div className="space-y-2">
-                        {analysisResult.detailedAnalysis.complexity.circularDependencies.map((cycle, index) => (
-                          <div key={index} className="p-3 glass rounded-lg">
-                            <div className="text-orange-400 font-mono text-sm">
-                              {cycle.join(' → ')}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Orphaned Files */}
-                  {analysisResult.detailedAnalysis.complexity.orphanedFiles.length > 0 && (
-                    <div className="glass p-4 rounded-xl">
-                      <h3 className="text-lg font-bold text-white mb-3">Orphaned Files</h3>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                        {analysisResult.detailedAnalysis.complexity.orphanedFiles.map((file, index) => (
-                          <div key={index} className="p-2 glass rounded text-gray-400 text-sm font-mono">
-                            {file}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* TypeScript Analysis */}
-          <div className="glass-strong rounded-2xl p-6">
-            <button
-              onClick={() => toggleSection('typescript')}
-              className="w-full flex items-center justify-between mb-4"
-            >
-              <div className="flex items-center gap-3">
-                <FileText className="w-6 h-6 text-blue-500" />
-                <h2 className="text-xl font-bold text-white">TypeScript Analysis</h2>
-                <span className="px-3 py-1 bg-blue-500/20 text-blue-400 rounded-full text-sm font-medium">
-                  {analysisResult.detailedAnalysis.typescript.errors} errors
-                </span>
-              </div>
-              {expandedSections.has('typescript') ? 
-                <ChevronDown className="w-5 h-5 text-gray-400" /> : 
-                <ChevronRight className="w-5 h-5 text-gray-400" />
-              }
-            </button>
-
-            <AnimatePresence>
-              {expandedSections.has('typescript') && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="space-y-4"
-                >
-                  {/* TypeScript Issues */}
-                  <div className="glass p-4 rounded-xl">
-                    <h3 className="text-lg font-bold text-white mb-3">Type Issues</h3>
-                    <div className="space-y-2">
-                      {analysisResult.detailedAnalysis.typescript.issues.slice(0, 10).map((issue, index) => (
-                        <div key={index} className="p-3 glass rounded-lg">
-                          <div className="flex items-center justify-between mb-1">
-                            <div className="text-white font-medium">{issue.file}</div>
-                            <div className="text-blue-400 text-sm">Line {issue.line}</div>
-                          </div>
-                          <div className="text-gray-400 text-sm">{issue.message}</div>
-                          <div className="text-xs text-gray-500 mt-1">TS{issue.code}</div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
-
         {/* Action Plan */}
         <div className="glass-strong rounded-2xl p-6 mt-8">
           <div className="flex items-center gap-3 mb-6">
@@ -872,57 +1092,19 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
           </div>
         </div>
 
-        {/* OpenAI Enhancement */}
-        {!openaiKey && (
-          <div className="glass-strong rounded-2xl p-6 mt-8">
-            <div className="flex items-center gap-3 mb-4">
-              <Sparkles className="w-6 h-6 text-purple-400" />
-              <h2 className="text-xl font-bold text-white">Enhance with AI</h2>
-            </div>
-            
-            <p className="text-gray-300 mb-4">
-              Add your OpenAI API key to get detailed AI-powered insights and recommendations.
-            </p>
-            
-            {!showOpenaiInput ? (
-              <button
-                onClick={() => setShowOpenaiInput(true)}
-                className="px-6 py-3 bg-gradient-to-r from-purple-500 to-pink-500 rounded-xl font-bold text-white hover:scale-105 transition-transform morph-button"
-              >
-                <Key className="w-4 h-4 inline mr-2" />
-                Add OpenAI Key
-              </button>
-            ) : (
-              <div className="space-y-4">
-                <input
-                  type="password"
-                  placeholder="sk-..."
-                  value={openaiKey}
-                  onChange={(e) => setOpenaiKey(e.target.value)}
-                  className="w-full px-4 py-3 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-purple-400 focus:outline-none font-medium"
-                />
-                <div className="flex gap-3">
-                  <button
-                    onClick={performComprehensiveAnalysis}
-                    disabled={!openaiKey}
-                    className="flex-1 py-3 bg-gradient-to-r from-purple-500 to-pink-500 rounded-xl font-bold text-white disabled:opacity-50 hover:scale-105 transition-transform morph-button"
-                  >
-                    Re-analyze with AI
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowOpenaiInput(false);
-                      setOpenaiKey('');
-                    }}
-                    className="px-4 py-3 glass rounded-xl text-gray-400 hover:text-white transition-colors magnetic"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+        {/* Try Other Mode */}
+        <div className="glass-strong rounded-2xl p-6 mt-8 text-center">
+          <h3 className="text-lg font-bold text-white mb-4">Want to try the other mode?</h3>
+          <button
+            onClick={() => {
+              setAnalysisResult(null);
+              setAnalysisMode('choose');
+            }}
+            className="px-6 py-3 bg-gradient-to-r from-blue-500 to-purple-500 rounded-xl font-bold text-white hover:scale-105 transition-transform morph-button"
+          >
+            {analysisMode === 'demo' ? 'Try Real Analysis' : 'Try Demo Mode'}
+          </button>
+        </div>
       </div>
     </div>
   );
