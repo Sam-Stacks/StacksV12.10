@@ -61,6 +61,7 @@ import {
 } from 'lucide-react';
 import { GitHubUser, GitHubRepo } from '../types/github';
 import { githubService } from '../services/github';
+import AIRecommendations from './AIRecommendations';
 
 interface RepositoryAnalysisProps {
   repo: GitHubRepo;
@@ -191,6 +192,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
   const [progressUpdates, setProgressUpdates] = useState<ProgressUpdate[]>([]);
   const [currentProgress, setCurrentProgress] = useState<ProgressUpdate | null>(null);
   const [analysisMode, setAnalysisMode] = useState<'choose' | 'demo' | 'real'>('choose');
+  const [activeTab, setActiveTab] = useState<'analysis' | 'recommendations'>('analysis');
 
   const performDemoAnalysis = async () => {
     setLoading(true);
@@ -978,119 +980,175 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
           </div>
         </div>
 
-        {/* Critical Issues */}
-        <div className="glass-strong rounded-2xl p-6 mb-8">
-          <div className="flex items-center gap-3 mb-6">
-            <AlertTriangle className="w-6 h-6 text-red-400" />
-            <h2 className="text-xl font-bold text-white">Critical Issues</h2>
+        {/* Tab Navigation */}
+        <div className="glass-strong rounded-2xl p-2 mb-8">
+          <div className="flex gap-2">
+            <button
+              onClick={() => setActiveTab('analysis')}
+              className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold transition-all duration-300 ${
+                activeTab === 'analysis'
+                  ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
+                  : 'text-gray-400 hover:text-white hover:bg-gray-800/30'
+              }`}
+            >
+              <BarChart3 className="w-5 h-5" />
+              Code Analysis
+            </button>
+            <button
+              onClick={() => setActiveTab('recommendations')}
+              className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold transition-all duration-300 ${
+                activeTab === 'recommendations'
+                  ? 'bg-purple-500/20 text-purple-400 border border-purple-500/30'
+                  : 'text-gray-400 hover:text-white hover:bg-gray-800/30'
+              }`}
+            >
+              <Brain className="w-5 h-5" />
+              AI Recommendations
+            </button>
           </div>
-          
-          <div className="space-y-3">
-            {analysisResult.summary.criticalIssues.map((issue, index) => (
-              <div key={index} className="flex items-start gap-3 p-4 glass rounded-xl">
-                <div className="w-6 h-6 rounded-full bg-red-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <span className="text-red-400 text-sm font-bold">{index + 1}</span>
+        </div>
+
+        {/* Tab Content */}
+        <AnimatePresence mode="wait">
+          {activeTab === 'analysis' ? (
+            <motion.div
+              key="analysis"
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 20 }}
+              transition={{ duration: 0.3 }}
+            >
+              {/* Critical Issues */}
+              <div className="glass-strong rounded-2xl p-6 mb-8">
+                <div className="flex items-center gap-3 mb-6">
+                  <AlertTriangle className="w-6 h-6 text-red-400" />
+                  <h2 className="text-xl font-bold text-white">Critical Issues</h2>
                 </div>
-                <p className="text-gray-300 font-medium">{issue}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Action Plan */}
-        <div className="glass-strong rounded-2xl p-6 mt-8">
-          <div className="flex items-center gap-3 mb-6">
-            <Rocket className="w-6 h-6 text-green-400" />
-            <h2 className="text-xl font-bold text-white">Action Plan</h2>
-          </div>
-          
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Immediate Actions */}
-            <div className="glass p-4 rounded-xl">
-              <div className="flex items-center gap-2 mb-3">
-                <Flame className="w-5 h-5 text-red-400" />
-                <h3 className="text-lg font-bold text-white">Immediate (Today)</h3>
-              </div>
-              <div className="space-y-2">
-                {analysisResult.actionPlan.immediate.map((action, index) => (
-                  <div key={index} className="flex items-start gap-2 p-2 glass rounded">
-                    <div className="w-5 h-5 rounded-full bg-red-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                      <span className="text-red-400 text-xs font-bold">{index + 1}</span>
+                
+                <div className="space-y-3">
+                  {analysisResult.summary.criticalIssues.map((issue, index) => (
+                    <div key={index} className="flex items-start gap-3 p-4 glass rounded-xl">
+                      <div className="w-6 h-6 rounded-full bg-red-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
+                        <span className="text-red-400 text-sm font-bold">{index + 1}</span>
+                      </div>
+                      <p className="text-gray-300 font-medium">{issue}</p>
                     </div>
-                    <p className="text-gray-300 text-sm">{action}</p>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
 
-            {/* Short Term Actions */}
-            <div className="glass p-4 rounded-xl">
-              <div className="flex items-center gap-2 mb-3">
-                <Target className="w-5 h-5 text-yellow-400" />
-                <h3 className="text-lg font-bold text-white">Short Term (This Week)</h3>
-              </div>
-              <div className="space-y-2">
-                {analysisResult.actionPlan.shortTerm.map((action, index) => (
-                  <div key={index} className="flex items-start gap-2 p-2 glass rounded">
-                    <div className="w-5 h-5 rounded-full bg-yellow-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                      <span className="text-yellow-400 text-xs font-bold">{index + 1}</span>
+              {/* Action Plan */}
+              <div className="glass-strong rounded-2xl p-6 mt-8">
+                <div className="flex items-center gap-3 mb-6">
+                  <Rocket className="w-6 h-6 text-green-400" />
+                  <h2 className="text-xl font-bold text-white">Action Plan</h2>
+                </div>
+                
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  {/* Immediate Actions */}
+                  <div className="glass p-4 rounded-xl">
+                    <div className="flex items-center gap-2 mb-3">
+                      <Flame className="w-5 h-5 text-red-400" />
+                      <h3 className="text-lg font-bold text-white">Immediate (Today)</h3>
                     </div>
-                    <p className="text-gray-300 text-sm">{action}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Long Term Actions */}
-            <div className="glass p-4 rounded-xl">
-              <div className="flex items-center gap-2 mb-3">
-                <TrendingUp className="w-5 h-5 text-green-400" />
-                <h3 className="text-lg font-bold text-white">Long Term (This Month)</h3>
-              </div>
-              <div className="space-y-2">
-                {analysisResult.actionPlan.longTerm.map((action, index) => (
-                  <div key={index} className="flex items-start gap-2 p-2 glass rounded">
-                    <div className="w-5 h-5 rounded-full bg-green-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                      <span className="text-green-400 text-xs font-bold">{index + 1}</span>
+                    <div className="space-y-2">
+                      {analysisResult.actionPlan.immediate.map((action, index) => (
+                        <div key={index} className="flex items-start gap-2 p-2 glass rounded">
+                          <div className="w-5 h-5 rounded-full bg-red-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
+                            <span className="text-red-400 text-xs font-bold">{index + 1}</span>
+                          </div>
+                          <p className="text-gray-300 text-sm">{action}</p>
+                        </div>
+                      ))}
                     </div>
-                    <p className="text-gray-300 text-sm">{action}</p>
                   </div>
-                ))}
+
+                  {/* Short Term Actions */}
+                  <div className="glass p-4 rounded-xl">
+                    <div className="flex items-center gap-2 mb-3">
+                      <Target className="w-5 h-5 text-yellow-400" />
+                      <h3 className="text-lg font-bold text-white">Short Term (This Week)</h3>
+                    </div>
+                    <div className="space-y-2">
+                      {analysisResult.actionPlan.shortTerm.map((action, index) => (
+                        <div key={index} className="flex items-start gap-2 p-2 glass rounded">
+                          <div className="w-5 h-5 rounded-full bg-yellow-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
+                            <span className="text-yellow-400 text-xs font-bold">{index + 1}</span>
+                          </div>
+                          <p className="text-gray-300 text-sm">{action}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Long Term Actions */}
+                  <div className="glass p-4 rounded-xl">
+                    <div className="flex items-center gap-2 mb-3">
+                      <TrendingUp className="w-5 h-5 text-green-400" />
+                      <h3 className="text-lg font-bold text-white">Long Term (This Month)</h3>
+                    </div>
+                    <div className="space-y-2">
+                      {analysisResult.actionPlan.longTerm.map((action, index) => (
+                        <div key={index} className="flex items-start gap-2 p-2 glass rounded">
+                          <div className="w-5 h-5 rounded-full bg-green-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
+                            <span className="text-green-400 text-xs font-bold">{index + 1}</span>
+                          </div>
+                          <p className="text-gray-300 text-sm">{action}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
-        </div>
 
-        {/* AI Insights */}
-        {analysisResult.aiInsights && (
-          <div className="glass-strong rounded-2xl p-6 mt-8">
-            <div className="flex items-center gap-3 mb-6">
-              <Brain className="w-6 h-6 text-purple-400" />
-              <h2 className="text-xl font-bold text-white">AI Insights</h2>
-            </div>
-            
-            <div className="prose prose-invert max-w-none">
-              <div className="text-gray-300 whitespace-pre-wrap">{analysisResult.aiInsights}</div>
-            </div>
-          </div>
-        )}
+              {/* AI Insights */}
+              {analysisResult.aiInsights && (
+                <div className="glass-strong rounded-2xl p-6 mt-8">
+                  <div className="flex items-center gap-3 mb-6">
+                    <Brain className="w-6 h-6 text-purple-400" />
+                    <h2 className="text-xl font-bold text-white">AI Insights</h2>
+                  </div>
+                  
+                  <div className="prose prose-invert max-w-none">
+                    <div className="text-gray-300 whitespace-pre-wrap">{analysisResult.aiInsights}</div>
+                  </div>
+                </div>
+              )}
 
-        {/* Estimated Value */}
-        <div className="glass-strong rounded-2xl p-6 mt-8">
-          <div className="flex items-center gap-3 mb-4">
-            <Award className="w-6 h-6 text-yellow-400" />
-            <h2 className="text-xl font-bold text-white">Estimated Value</h2>
-          </div>
-          
-          <div className="text-center">
-            <div className="text-3xl font-black text-yellow-400 mb-2">
-              {analysisResult.estimatedValue}
-            </div>
-            <p className="text-gray-400">
-              Potential savings from implementing these improvements
-            </p>
-          </div>
-        </div>
+              {/* Estimated Value */}
+              <div className="glass-strong rounded-2xl p-6 mt-8">
+                <div className="flex items-center gap-3 mb-4">
+                  <Award className="w-6 h-6 text-yellow-400" />
+                  <h2 className="text-xl font-bold text-white">Estimated Value</h2>
+                </div>
+                
+                <div className="text-center">
+                  <div className="text-3xl font-black text-yellow-400 mb-2">
+                    {analysisResult.estimatedValue}
+                  </div>
+                  <p className="text-gray-400">
+                    Potential savings from implementing these improvements
+                  </p>
+                </div>
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="recommendations"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              transition={{ duration: 0.3 }}
+            >
+              <AIRecommendations 
+                analysisData={analysisResult.detailedAnalysis}
+                repoName={repo.name}
+                repoDescription={repo.description}
+                openaiKey={openaiKey}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Try Other Mode */}
         <div className="glass-strong rounded-2xl p-6 mt-8 text-center">
