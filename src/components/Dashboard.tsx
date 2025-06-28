@@ -48,7 +48,11 @@ import {
   CheckCircle,
   ArrowUp,
   ArrowDown,
-  Minus
+  Minus,
+  Search,
+  Filter,
+  Eye,
+  ExternalLink
 } from 'lucide-react';
 import { GitHubUser, GitHubRepo, RepoStats } from '../types/github';
 import { githubService } from '../services/github';
@@ -65,7 +69,9 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
   const [loading, setLoading] = useState(true);
   const [privateToken, setPrivateToken] = useState('');
   const [showPrivateInput, setShowPrivateInput] = useState(false);
-  const [activeTab, setActiveTab] = useState<'intelligence' | 'performance' | 'growth' | 'insights'>('intelligence');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedLanguage, setSelectedLanguage] = useState('');
+  const [activeTab, setActiveTab] = useState<'intelligence' | 'repositories' | 'performance' | 'growth' | 'insights'>('intelligence');
 
   useEffect(() => {
     loadPublicRepos();
@@ -107,6 +113,20 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
       alert('Failed to load private repositories. Please check your token.');
     }
   };
+
+  const filteredPublicRepos = publicRepos.filter(repo => {
+    const matchesSearch = repo.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         (repo.description?.toLowerCase().includes(searchTerm.toLowerCase()) ?? false);
+    const matchesLanguage = selectedLanguage === '' || repo.language === selectedLanguage;
+    return matchesSearch && matchesLanguage;
+  });
+
+  const filteredPrivateRepos = privateRepos.filter(repo => {
+    const matchesSearch = repo.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         (repo.description?.toLowerCase().includes(searchTerm.toLowerCase()) ?? false);
+    const matchesLanguage = selectedLanguage === '' || repo.language === selectedLanguage;
+    return matchesSearch && matchesLanguage;
+  });
 
   const getLanguageColor = (language: string) => {
     const colors: Record<string, string> = {
@@ -253,6 +273,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
             <nav className="hidden md:flex items-center gap-2 ml-8">
               {[
                 { id: 'intelligence', label: 'Intelligence', icon: Brain },
+                { id: 'repositories', label: 'Repositories', icon: BookOpen },
                 { id: 'performance', label: 'Performance', icon: Gauge },
                 { id: 'growth', label: 'Growth', icon: TrendingUp },
                 { id: 'insights', label: 'Insights', icon: Sparkles }
@@ -544,6 +565,256 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
           </div>
         )}
 
+        {/* Repositories Tab */}
+        {activeTab === 'repositories' && (
+          <div className="space-y-8">
+            {/* Repository Header */}
+            <div className="prismatic rounded-3xl p-8 glow-intense">
+              <div className="flex flex-col lg:flex-row items-center justify-between gap-6">
+                <div>
+                  <h2 className="text-4xl font-black text-white mb-4">Repository Intelligence</h2>
+                  <p className="text-gray-300 text-lg">
+                    Comprehensive analysis of your development portfolio and code patterns.
+                  </p>
+                </div>
+                
+                <div className="flex items-center gap-6">
+                  <div className="text-center">
+                    <div className="text-3xl font-black text-white">{publicRepos.length}</div>
+                    <div className="text-gray-400 text-sm">Public Repos</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-3xl font-black text-purple-400">{privateRepos.length}</div>
+                    <div className="text-gray-400 text-sm">Private Repos</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-3xl font-black text-yellow-400">{repoStats?.totalStars || 0}</div>
+                    <div className="text-gray-400 text-sm">Total Stars</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Search and Filters */}
+            <div className="glass-strong p-6 rounded-2xl glow-electric">
+              <div className="flex flex-col lg:flex-row gap-4">
+                <div className="flex-1 relative">
+                  <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                  <input
+                    type="text"
+                    placeholder="Search repositories..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="w-full pl-12 pr-4 py-3 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-blue-400 focus:outline-none font-medium"
+                  />
+                </div>
+                
+                <select
+                  value={selectedLanguage}
+                  onChange={(e) => setSelectedLanguage(e.target.value)}
+                  className="px-4 py-3 glass rounded-xl text-white border-0 focus:ring-2 focus:ring-blue-400 focus:outline-none font-medium"
+                >
+                  <option value="">All Languages</option>
+                  {repoStats && Object.keys(repoStats.languages).map(lang => (
+                    <option key={lang} value={lang}>{lang}</option>
+                  ))}
+                </select>
+                
+                <button className="px-6 py-3 glass rounded-xl text-white hover:bg-gray-700/20 transition-all magnetic">
+                  <Filter className="w-4 h-4 inline mr-2" />
+                  Filters
+                </button>
+              </div>
+            </div>
+
+            {/* Repository Grid */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              {/* Public Repositories */}
+              <div className="prismatic rounded-2xl p-6">
+                <div className="flex items-center justify-between mb-6">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-400 to-cyan-400 flex items-center justify-center glow-neon">
+                      <Globe className="w-5 h-5 text-white" />
+                    </div>
+                    <h3 className="text-xl font-bold text-white">Public Repositories</h3>
+                  </div>
+                  <span className="text-gray-400 bg-gray-800 px-3 py-1 rounded-full text-sm font-medium">
+                    {filteredPublicRepos.length}
+                  </span>
+                </div>
+                
+                <div className="space-y-4 max-h-96 overflow-y-auto">
+                  {filteredPublicRepos.map((repo) => (
+                    <div
+                      key={repo.id}
+                      className="glass p-4 rounded-xl hover:bg-gray-700/20 transition-all duration-300 magnetic"
+                    >
+                      <div className="flex items-start justify-between mb-3">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2 mb-2">
+                            <h4 className="font-bold text-blue-400 hover:text-blue-300 cursor-pointer">
+                              {repo.name}
+                            </h4>
+                            {repo.fork && <GitFork className="w-3 h-3 text-gray-500" />}
+                            <a 
+                              href={`https://github.com/${repo.full_name}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-gray-400 hover:text-white transition-colors"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                          {repo.description && (
+                            <p className="text-gray-400 text-sm mb-3">{repo.description}</p>
+                          )}
+                        </div>
+                      </div>
+                      
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-4 text-xs text-gray-400">
+                          {repo.language && (
+                            <div className="flex items-center gap-1">
+                              <div className={`w-2 h-2 rounded-full bg-gradient-to-r ${getLanguageColor(repo.language)}`} />
+                              <span>{repo.language}</span>
+                            </div>
+                          )}
+                          <div className="flex items-center gap-1">
+                            <Star className="w-3 h-3" />
+                            <span>{repo.stargazers_count}</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <GitFork className="w-3 h-3" />
+                            <span>{repo.forks_count}</span>
+                          </div>
+                        </div>
+                        <span className="text-xs text-gray-500">
+                          {formatDate(repo.updated_at)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Private Repositories */}
+              <div className="prismatic rounded-2xl p-6">
+                <div className="flex items-center justify-between mb-6">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-400 to-pink-400 flex items-center justify-center glow-neon">
+                      <Shield className="w-5 h-5 text-white" />
+                    </div>
+                    <h3 className="text-xl font-bold text-white">Private Repositories</h3>
+                  </div>
+                  {privateRepos.length > 0 && (
+                    <span className="text-gray-400 bg-gray-800 px-3 py-1 rounded-full text-sm font-medium">
+                      {filteredPrivateRepos.length}
+                    </span>
+                  )}
+                </div>
+                
+                {privateRepos.length === 0 ? (
+                  <div className="text-center py-8">
+                    <Lock className="w-16 h-16 text-gray-600 mx-auto mb-4" />
+                    <h4 className="text-lg font-bold text-white mb-2">Unlock Private Access</h4>
+                    <p className="text-gray-400 mb-6 text-sm">
+                      Connect your GitHub token to analyze private repositories
+                    </p>
+                    
+                    {!showPrivateInput ? (
+                      <button
+                        onClick={() => setShowPrivateInput(true)}
+                        className="px-6 py-3 bg-gradient-to-r from-purple-400 to-pink-400 rounded-xl font-bold text-white hover:scale-105 transition-transform glow-neon morph-button"
+                      >
+                        <Key className="w-4 h-4 inline mr-2" />
+                        Add GitHub PAT
+                      </button>
+                    ) : (
+                      <div className="space-y-4">
+                        <input
+                          type="password"
+                          placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+                          value={privateToken}
+                          onChange={(e) => setPrivateToken(e.target.value)}
+                          className="w-full px-4 py-3 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-purple-400 focus:outline-none font-medium"
+                        />
+                        <div className="flex gap-3">
+                          <button
+                            onClick={loadPrivateRepos}
+                            disabled={!privateToken}
+                            className="flex-1 py-3 bg-gradient-to-r from-purple-400 to-pink-400 rounded-xl font-bold text-white disabled:opacity-50 hover:scale-105 transition-transform morph-button"
+                          >
+                            Connect
+                          </button>
+                          <button
+                            onClick={() => setShowPrivateInput(false)}
+                            className="px-4 py-3 glass rounded-xl text-gray-400 hover:text-white transition-colors magnetic"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-4 max-h-96 overflow-y-auto">
+                    {filteredPrivateRepos.map((repo) => (
+                      <div
+                        key={repo.id}
+                        className="glass p-4 rounded-xl hover:bg-gray-700/20 transition-all duration-300 magnetic"
+                      >
+                        <div className="flex items-start justify-between mb-3">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-2">
+                              <h4 className="font-bold text-purple-400 hover:text-purple-300 cursor-pointer">
+                                {repo.name}
+                              </h4>
+                              <Lock className="w-3 h-3 text-gray-500" />
+                              <a 
+                                href={`https://github.com/${repo.full_name}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-gray-400 hover:text-white transition-colors"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            </div>
+                            {repo.description && (
+                              <p className="text-gray-400 text-sm mb-3">{repo.description}</p>
+                            )}
+                          </div>
+                        </div>
+                        
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-4 text-xs text-gray-400">
+                            {repo.language && (
+                              <div className="flex items-center gap-1">
+                                <div className={`w-2 h-2 rounded-full bg-gradient-to-r ${getLanguageColor(repo.language)}`} />
+                                <span>{repo.language}</span>
+                              </div>
+                            )}
+                            <div className="flex items-center gap-1">
+                              <Star className="w-3 h-3" />
+                              <span>{repo.stargazers_count}</span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <GitFork className="w-3 h-3" />
+                              <span>{repo.forks_count}</span>
+                            </div>
+                          </div>
+                          <span className="text-xs text-gray-500">
+                            {formatDate(repo.updated_at)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Performance Tab */}
         {activeTab === 'performance' && (
           <div className="space-y-8">
@@ -615,58 +886,6 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
               <p className="text-gray-400 text-lg mb-8 max-w-2xl mx-auto">
                 Intelligent recommendations and predictions based on your unique development patterns.
               </p>
-            </div>
-          </div>
-        )}
-
-        {/* Private Access Prompt */}
-        {privateRepos.length === 0 && (
-          <div className="fixed bottom-6 right-6 z-50">
-            <div className="prismatic p-6 rounded-2xl max-w-sm">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-400 to-pink-400 flex items-center justify-center">
-                  <Shield className="w-5 h-5 text-white" />
-                </div>
-                <div>
-                  <div className="text-white font-bold">Unlock Full Intelligence</div>
-                  <div className="text-gray-400 text-sm">Private repos boost accuracy by 40%</div>
-                </div>
-              </div>
-              
-              {!showPrivateInput ? (
-                <button
-                  onClick={() => setShowPrivateInput(true)}
-                  className="w-full py-3 px-4 bg-gradient-to-r from-purple-400 to-pink-400 rounded-xl font-bold text-white hover:scale-105 transition-transform"
-                >
-                  <Key className="w-4 h-4 inline mr-2" />
-                  Add GitHub PAT
-                </button>
-              ) : (
-                <div className="space-y-3">
-                  <input
-                    type="password"
-                    placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
-                    value={privateToken}
-                    onChange={(e) => setPrivateToken(e.target.value)}
-                    className="w-full px-3 py-2 glass rounded-lg text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-purple-400 focus:outline-none text-sm"
-                  />
-                  <div className="flex gap-2">
-                    <button
-                      onClick={loadPrivateRepos}
-                      disabled={!privateToken}
-                      className="flex-1 py-2 bg-gradient-to-r from-purple-400 to-pink-400 rounded-lg font-bold text-white disabled:opacity-50 text-sm"
-                    >
-                      Unlock
-                    </button>
-                    <button
-                      onClick={() => setShowPrivateInput(false)}
-                      className="px-3 py-2 glass rounded-lg text-gray-400 hover:text-white transition-colors text-sm"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         )}
