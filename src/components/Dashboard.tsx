@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { 
   Github, 
@@ -78,10 +78,20 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedLanguage, setSelectedLanguage] = useState('');
   const [selectedRepo, setSelectedRepo] = useState<GitHubRepo | null>(null);
+  
+  // Use ref to control search input directly
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     loadPublicRepos();
   }, [user.login]);
+
+  // Clear search field whenever it gets auto-populated
+  useEffect(() => {
+    if (searchInputRef.current && searchInputRef.current.value !== searchTerm) {
+      searchInputRef.current.value = searchTerm;
+    }
+  }, [searchTerm]);
 
   const loadPublicRepos = async () => {
     try {
@@ -120,8 +130,12 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
       setPrivateRepos(privateOnly);
       setShowPrivateInput(false);
       
-      // Clear the search field to prevent email auto-population
+      // Force clear the search field and reset state
       setSearchTerm('');
+      if (searchInputRef.current) {
+        searchInputRef.current.value = '';
+        searchInputRef.current.blur(); // Remove focus to prevent auto-fill
+      }
       
     } catch (error) {
       console.error('Failed to load private repos:', error);
@@ -138,9 +152,33 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
   };
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    // Ensure we only set the search term from user input, not from any auto-population
+    // Prevent any auto-population by only accepting user input
     const value = e.target.value;
+    
+    // Check if this looks like an email (contains @) and clear it
+    if (value.includes('@') && !searchTerm.includes('@')) {
+      // This is likely auto-population, clear it
+      e.target.value = '';
+      setSearchTerm('');
+      return;
+    }
+    
     setSearchTerm(value);
+  };
+
+  const handleSearchFocus = () => {
+    // Clear any auto-populated content on focus
+    if (searchInputRef.current && searchInputRef.current.value.includes('@')) {
+      searchInputRef.current.value = '';
+      setSearchTerm('');
+    }
+  };
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // Prevent form submission and other unwanted behaviors
+    if (e.key === 'Enter') {
+      e.preventDefault();
+    }
   };
 
   const filteredPublicRepos = publicRepos.filter(repo => {
@@ -287,14 +325,19 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
             <div className="flex-1 relative">
               <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
               <input
+                ref={searchInputRef}
                 type="text"
                 placeholder="Search repositories..."
                 value={searchTerm}
                 onChange={handleSearchChange}
+                onFocus={handleSearchFocus}
+                onKeyDown={handleSearchKeyDown}
                 autoComplete="off"
                 autoCorrect="off"
                 autoCapitalize="off"
                 spellCheck="false"
+                data-form-type="other"
+                data-lpignore="true"
                 className="w-full pl-12 pr-4 py-3 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-blue-400 focus:outline-none font-medium"
               />
             </div>
@@ -416,6 +459,8 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
                       value={privateToken}
                       onChange={(e) => setPrivateToken(e.target.value)}
                       autoComplete="new-password"
+                      data-form-type="other"
+                      data-lpignore="true"
                       className="w-full px-4 py-3 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-purple-400 focus:outline-none font-medium"
                     />
                     <div className="flex gap-3">
