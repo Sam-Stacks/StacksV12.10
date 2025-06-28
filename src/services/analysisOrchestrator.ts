@@ -10,6 +10,7 @@ interface SecurityAnalysisData {
   securityScore: number;
   criticalIssues: string[];
   recommendations: string[];
+  timeEstimate?: string;
 }
 
 interface CodeQualityData {
@@ -354,74 +355,78 @@ class AnalysisOrchestrator {
   }
 
   private async synthesizeWithOpenAI(analysisData: any, repo: GitHubRepo): Promise<ComprehensiveAnalysis> {
+    console.log('🧠 FEEDING REAL VULNERABILITY DATA TO OPENAI...');
+    
+    // Prepare detailed vulnerability data for OpenAI
+    const vulnerabilityDetails = analysisData.security.vulnerabilityAlerts.map((alert: any) => ({
+      package: alert.dependency?.package?.name || 'Unknown',
+      severity: alert.security_vulnerability?.severity || 'unknown',
+      summary: alert.security_advisory?.summary || 'No summary',
+      description: alert.security_advisory?.description || 'No description',
+      vulnerable_range: alert.security_vulnerability?.vulnerable_version_range || 'Unknown',
+      fixed_version: alert.security_vulnerability?.first_patched_version?.identifier || 'No fix available',
+      manifest_path: alert.dependency?.manifest_path || 'package.json',
+      cve_id: alert.security_advisory?.cve_id || null,
+      published_at: alert.security_advisory?.published_at || null
+    }));
+
+    console.log('📋 VULNERABILITY DATA BEING SENT TO OPENAI:', vulnerabilityDetails);
+
     const synthesisPrompt = `
-You are an expert software architect, security analyst, and business strategist. Analyze this comprehensive repository data and provide actionable intelligence:
+You are an expert security analyst and software architect. Analyze these REAL security vulnerabilities from GitHub Security API and provide actionable intelligence:
 
 REPOSITORY: ${repo.name}
 DESCRIPTION: ${repo.description || 'No description'}
 STARS: ${repo.stargazers_count} | FORKS: ${repo.forks_count}
 
-ANALYSIS DATA:
+REAL VULNERABILITY DATA (${vulnerabilityDetails.length} vulnerabilities found):
+${JSON.stringify(vulnerabilityDetails, null, 2)}
+
+SECURITY SUMMARY:
+- Total vulnerabilities: ${analysisData.security.vulnerabilityAlerts.length}
+- Critical: ${vulnerabilityDetails.filter(v => v.severity === 'critical').length}
+- High: ${vulnerabilityDetails.filter(v => v.severity === 'high').length}
+- Medium: ${vulnerabilityDetails.filter(v => v.severity === 'medium').length}
+- Low: ${vulnerabilityDetails.filter(v => v.severity === 'low').length}
+
+ANALYSIS SCORES:
 Security Score: ${analysisData.security.securityScore}/100
 Code Quality Score: ${analysisData.codeQuality.qualityScore}/100
 Architecture Score: ${analysisData.architecture.architectureScore}/100
 Performance Score: ${analysisData.performance.performanceScore}/100
 Business Score: ${analysisData.business.businessScore}/100
 
-SECURITY ISSUES: ${JSON.stringify(analysisData.security.criticalIssues)}
-CODE QUALITY: ${JSON.stringify(analysisData.codeQuality.codeSmells)}
-ARCHITECTURE: ${JSON.stringify(analysisData.architecture.patterns)}
-PERFORMANCE: ${JSON.stringify(analysisData.performance.optimization)}
-BUSINESS: ${JSON.stringify(analysisData.business.marketPosition)}
-
 Provide a comprehensive analysis in this EXACT JSON format:
 
 {
   "overallScore": number (0-100),
-  "executiveSummary": "2-3 sentence summary of the repository's current state and potential",
+  "executiveSummary": "2-3 sentence summary focusing on the SPECIFIC vulnerabilities found and their business impact",
   "actionPlan": {
-    "immediate": ["specific actions to take this week"],
-    "shortTerm": ["actions for next 1-3 months"],
+    "immediate": ["specific actions to fix the ACTUAL vulnerabilities found - mention package names and versions"],
+    "shortTerm": ["actions for next 1-3 months based on REAL data"],
     "longTerm": ["strategic initiatives for 6+ months"]
   },
-  "estimatedValue": "Quantified business impact (e.g., '$50K in developer time savings')",
+  "estimatedValue": "Quantified business impact based on ACTUAL vulnerability count and severity",
   "security": {
-    "criticalIssues": ["specific security problems with file locations"],
-    "recommendations": ["actionable security improvements"],
-    "timeEstimate": "estimated time to fix critical issues"
-  },
-  "codeQuality": {
-    "mainIssues": ["specific code quality problems"],
-    "improvements": ["concrete steps to improve code quality"],
-    "toolRecommendations": ["specific tools to implement"]
-  },
-  "architecture": {
-    "strengths": ["what's working well architecturally"],
-    "weaknesses": ["architectural problems to address"],
-    "refactoringPlan": ["step-by-step refactoring approach"]
-  },
-  "performance": {
-    "bottlenecks": ["specific performance issues"],
-    "optimizations": ["concrete performance improvements"],
-    "metrics": ["KPIs to track improvement"]
-  },
-  "business": {
-    "marketOpportunity": "assessment of market potential",
-    "competitiveAdvantage": ["unique selling points"],
-    "growthStrategy": ["specific steps to increase adoption"]
+    "criticalIssues": ["list the ACTUAL critical vulnerabilities with package names"],
+    "recommendations": ["specific fixes for the REAL vulnerabilities found - include exact npm commands"],
+    "timeEstimate": "realistic time estimate based on ACTUAL vulnerability count (e.g., 'Fix vite: 5 minutes, brace-expansion: 2 minutes, total: 30 minutes')"
   }
 }
 
-Focus on:
-- SPECIFIC file locations and line numbers where possible
-- ACTIONABLE recommendations with time estimates
-- QUANTIFIED business impact
-- PRIORITIZED action items
-- REALISTIC timelines and resource requirements
+CRITICAL REQUIREMENTS:
+1. Mention SPECIFIC package names from the vulnerability data
+2. Provide EXACT npm update commands for vulnerable packages
+3. Calculate time estimates based on ACTUAL vulnerability count
+4. Reference the REAL CVE IDs and severity levels
+5. Prioritize by ACTUAL severity (critical first, then high, etc.)
+6. NO GENERIC ADVICE - only analysis of the SPECIFIC vulnerabilities found
 
-Be brutally honest but constructive. Provide value that developers and business stakeholders can act on immediately.`;
+If no vulnerabilities found, say so explicitly. If vulnerabilities found, provide specific package-by-package analysis.`;
 
     try {
+      console.log('🔄 SENDING REAL DATA TO OPENAI API...');
+      
       const response = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
         headers: {
@@ -433,30 +438,35 @@ Be brutally honest but constructive. Provide value that developers and business 
           messages: [
             {
               role: 'system',
-              content: 'You are an expert software architect, security analyst, and business strategist. Provide detailed, actionable insights in valid JSON format only.'
+              content: 'You are an expert security analyst. Analyze REAL vulnerability data and provide specific, actionable recommendations. Focus on the ACTUAL vulnerabilities provided, not generic security advice.'
             },
             {
               role: 'user',
               content: synthesisPrompt
             }
           ],
-          temperature: 0.3,
-          max_tokens: 4000
+          temperature: 0.1, // Lower temperature for more focused analysis
+          max_tokens: 3000
         })
       });
 
       if (!response.ok) {
         const errorText = await response.text();
+        console.error('❌ OPENAI API ERROR:', response.status, response.statusText, errorText);
         throw new Error(`OpenAI API request failed with status ${response.status} (${response.statusText}): ${errorText}`);
       }
 
       const data = await response.json();
       const synthesisText = data.choices[0].message.content;
       
+      console.log('✅ OPENAI RESPONSE RECEIVED:', synthesisText);
+      
       // Extract JSON from response
       const jsonMatch = synthesisText.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         const synthesis = JSON.parse(jsonMatch[0]);
+        
+        console.log('🎯 PARSED OPENAI ANALYSIS:', synthesis);
         
         return {
           ...analysisData,
@@ -465,17 +475,22 @@ Be brutally honest but constructive. Provide value that developers and business 
           actionPlan: synthesis.actionPlan,
           estimatedValue: synthesis.estimatedValue,
           // Merge AI insights with collected data
-          security: { ...analysisData.security, ...synthesis.security },
-          codeQuality: { ...analysisData.codeQuality, ...synthesis.codeQuality },
-          architecture: { ...analysisData.architecture, ...synthesis.architecture },
-          performance: { ...analysisData.performance, ...synthesis.performance },
-          business: { ...analysisData.business, ...synthesis.business }
+          security: { 
+            ...analysisData.security, 
+            criticalIssues: synthesis.security.criticalIssues,
+            recommendations: synthesis.security.recommendations,
+            timeEstimate: synthesis.security.timeEstimate
+          },
+          codeQuality: { ...analysisData.codeQuality },
+          architecture: { ...analysisData.architecture },
+          performance: { ...analysisData.performance },
+          business: { ...analysisData.business }
         };
       }
       
       throw new Error('Failed to parse OpenAI synthesis - no valid JSON found in response');
     } catch (error) {
-      console.error('OpenAI synthesis failed:', error);
+      console.error('❌ OpenAI synthesis failed:', error);
       return this.createBasicAnalysis(analysisData, repo);
     }
   }
@@ -489,16 +504,41 @@ Be brutally honest but constructive. Provide value that developers and business 
        analysisData.business.businessScore) / 5
     );
 
+    // Create specific summary based on actual vulnerability count
+    const vulnCount = analysisData.security.vulnerabilityAlerts.length;
+    const criticalCount = analysisData.security.vulnerabilityAlerts.filter((v: any) => v.security_vulnerability?.severity === 'critical').length;
+    const highCount = analysisData.security.vulnerabilityAlerts.filter((v: any) => v.security_vulnerability?.severity === 'high').length;
+
+    let executiveSummary = `${repo.name} analysis complete. `;
+    if (vulnCount > 0) {
+      executiveSummary += `Found ${vulnCount} security vulnerabilities (${criticalCount} critical, ${highCount} high priority). `;
+    } else {
+      executiveSummary += `No critical security vulnerabilities detected. `;
+    }
+    executiveSummary += `Overall score: ${overallScore}/100 with ${repo.stargazers_count} stars and ${repo.forks_count} forks.`;
+
+    // Create specific action plan based on actual vulnerabilities
+    const immediate = [];
+    if (criticalCount > 0) {
+      immediate.push(`Fix ${criticalCount} critical security vulnerabilities immediately`);
+    }
+    if (highCount > 0) {
+      immediate.push(`Address ${highCount} high-severity security issues`);
+    }
+    if (vulnCount === 0) {
+      immediate.push('Review and update dependencies proactively');
+    }
+
     return {
       ...analysisData,
       overallScore,
-      executiveSummary: `${repo.name} shows ${overallScore > 70 ? 'strong' : overallScore > 50 ? 'moderate' : 'significant'} potential with ${repo.stargazers_count} stars and ${repo.forks_count} forks. Key areas for improvement identified across security, code quality, and architecture.`,
+      executiveSummary,
       actionPlan: {
-        immediate: ['Review security vulnerabilities', 'Update dependencies', 'Fix critical code issues'],
+        immediate,
         shortTerm: ['Improve test coverage', 'Refactor complex components', 'Optimize performance'],
         longTerm: ['Architectural improvements', 'Market expansion', 'Community building']
       },
-      estimatedValue: 'Estimated $25K-50K in development efficiency gains'
+      estimatedValue: vulnCount > 0 ? `Estimated $${vulnCount * 5}K in security risk mitigation` : 'Estimated $25K-50K in development efficiency gains'
     };
   }
 
