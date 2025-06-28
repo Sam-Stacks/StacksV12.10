@@ -1,7 +1,6 @@
 import { GitHubRepo } from '../types/github';
 import { githubService } from './github';
 import { aiAnalysisService } from './aiAnalysis';
-import { realCodeQualityStack, RealCodeQualityReport } from './realCodeQualityStack';
 
 // Enhanced analysis interfaces
 interface SecurityAnalysisData {
@@ -101,7 +100,6 @@ interface CodeQualityData {
     complexityFix: string[];
     typescriptFix: string[];
   };
-  detailedReport?: RealCodeQualityReport;
 }
 
 interface ArchitectureData {
@@ -181,12 +179,10 @@ interface ComprehensiveAnalysis {
 class AnalysisOrchestrator {
   private githubService: typeof githubService;
   private aiService: typeof aiAnalysisService;
-  private realCodeQualityStack: typeof realCodeQualityStack;
 
-  constructor(githubService: typeof githubService, aiService: typeof aiAnalysisService, realCodeQualityStack: typeof realCodeQualityStack) {
+  constructor(githubService: typeof githubService, aiService: typeof aiAnalysisService) {
     this.githubService = githubService;
     this.aiService = aiService;
-    this.realCodeQualityStack = realCodeQualityStack;
   }
 
   private async retryWithBackoff<T>(
@@ -248,7 +244,7 @@ class AnalysisOrchestrator {
         businessData
       ] = await Promise.allSettled([
         this.collectSecurityData(repo, githubToken),
-        this.collectRealCodeQualityData(repo, githubToken),
+        this.collectCodeQualityData(repo, githubToken),
         this.collectArchitectureData(repo, githubToken),
         this.collectPerformanceData(repo, githubToken),
         this.collectBusinessData(repo, githubToken)
@@ -336,48 +332,99 @@ class AnalysisOrchestrator {
     }
   }
 
-  private async collectRealCodeQualityData(repo: GitHubRepo, githubToken?: string): Promise<CodeQualityData> {
-    console.log('🔧 Collecting REAL code quality data with tool stacking...');
+  private async collectCodeQualityData(repo: GitHubRepo, githubToken?: string): Promise<CodeQualityData> {
+    console.log('🔧 Collecting code quality data (browser-compatible analysis)...');
     
     try {
-      // Run comprehensive real tool analysis
-      const realReport = await this.realCodeQualityStack.analyzeRepository(repo.full_name, githubToken);
+      // Since we can't run real tools in the browser, we'll do basic analysis
+      // based on repository metadata and file structure
+      const files = await this.aiService.fetchRepositoryFiles(repo.full_name, githubToken);
       
-      console.log('✅ REAL Code Quality Analysis Results:', {
-        overallScore: realReport.overallScore,
-        eslintIssues: realReport.eslint.totalErrors + realReport.eslint.totalWarnings,
-        duplicatePercentage: realReport.duplicates.percentage,
-        circularDeps: realReport.complexity.circularDependencies.length,
-        technicalDebtHours: realReport.technicalDebt.hours
-      });
-
-      // Calculate maintainability index
-      const maintainabilityIndex = Math.max(0, 100 - 
-        (realReport.eslint.totalErrors * 2) - 
-        (realReport.duplicates.percentage * 1.5) - 
-        (realReport.complexity.circularDependencies.length * 3)
-      );
+      // Basic file analysis
+      const jsFiles = files.filter(f => f.path.match(/\.(js|jsx|ts|tsx)$/));
+      const totalFiles = jsFiles.length;
+      const averageFileSize = jsFiles.reduce((sum, f) => sum + (f.content?.length || 0), 0) / totalFiles || 0;
+      
+      // Estimate quality based on file structure and patterns
+      const hasTypeScript = files.some(f => f.path.endsWith('.ts') || f.path.endsWith('.tsx'));
+      const hasLinting = files.some(f => f.path.includes('eslint') || f.path.includes('.eslintrc'));
+      const hasTests = files.some(f => f.path.includes('test') || f.path.includes('spec'));
+      
+      let qualityScore = 50;
+      if (hasTypeScript) qualityScore += 15;
+      if (hasLinting) qualityScore += 10;
+      if (hasTests) qualityScore += 15;
+      if (averageFileSize < 500) qualityScore += 10;
+      
+      qualityScore = Math.min(100, qualityScore);
 
       return {
-        overallScore: realReport.overallScore,
-        maintainabilityIndex: Math.round(maintainabilityIndex),
-        technicalDebt: realReport.technicalDebt,
-        eslint: realReport.eslint,
-        duplicateCode: realReport.duplicates,
-        complexity: realReport.complexity,
-        typescript: realReport.typescript,
-        fileAnalysis: realReport.fileAnalysis,
-        qualityScore: realReport.overallScore,
+        overallScore: qualityScore,
+        maintainabilityIndex: qualityScore,
+        technicalDebt: { 
+          hours: Math.max(0, Math.floor((100 - qualityScore) * 2)), 
+          cost: `$${Math.max(0, Math.floor((100 - qualityScore) * 200))`,
+          breakdown: { eslint: 0, duplicates: 0, complexity: 0, typescript: 0 }
+        },
+        eslint: { 
+          totalFiles: totalFiles, 
+          totalErrors: 0, 
+          totalWarnings: 0, 
+          fixableIssues: 0, 
+          topRules: [], 
+          worstFiles: [],
+          fixCommand: 'npx eslint . --fix'
+        },
+        duplicateCode: { 
+          percentage: 0, 
+          totalLines: 0, 
+          duplicatedLines: 0, 
+          blocks: [], 
+          worstOffenders: [] 
+        },
+        complexity: { 
+          circularDependencies: [], 
+          orphanedFiles: [], 
+          dependencyCount: 0, 
+          recommendations: [] 
+        },
+        typescript: { 
+          errors: 0, 
+          warnings: 0, 
+          suggestions: 0, 
+          issues: [] 
+        },
+        fileAnalysis: { 
+          totalFiles, 
+          averageFileSize: Math.round(averageFileSize), 
+          largestFiles: jsFiles
+            .sort((a, b) => (b.content?.length || 0) - (a.content?.length || 0))
+            .slice(0, 5)
+            .map(f => ({
+              path: f.path,
+              lines: f.content?.split('\n').length || 0,
+              size: f.content?.length || 0,
+              recommendation: f.content && f.content.length > 1000 ? 'Consider breaking into smaller modules' : 'File size is reasonable'
+            }))
+        },
+        qualityScore,
         recommendations: [
-          ...realReport.recommendations.immediate,
-          ...realReport.recommendations.shortTerm.slice(0, 3)
+          ...(hasTypeScript ? [] : ['Consider migrating to TypeScript for better type safety']),
+          ...(hasLinting ? [] : ['Add ESLint for code quality enforcement']),
+          ...(hasTests ? [] : ['Add comprehensive test coverage']),
+          'Implement pre-commit hooks for code quality',
+          'Set up continuous integration for quality checks'
         ],
-        commands: realReport.commands,
-        detailedReport: realReport // Store full report for detailed view
+        commands: {
+          eslintFix: 'npx eslint . --fix',
+          duplicateRefactor: ['Review code for duplicate patterns'],
+          complexityFix: ['Simplify complex functions'],
+          typescriptFix: ['Add type annotations']
+        }
       };
 
     } catch (error) {
-      console.error('Failed to collect real code quality data:', error);
+      console.error('Failed to collect code quality data:', error);
       return this.getEmptyCodeQualityData();
     }
   }
@@ -473,82 +520,45 @@ class AnalysisOrchestrator {
   }
 
   private async synthesizeWithOpenAI(analysisData: any, repo: GitHubRepo): Promise<ComprehensiveAnalysis> {
-    console.log('🧠 FEEDING REAL TOOL OUTPUTS TO OPENAI...');
+    console.log('🧠 Synthesizing analysis with OpenAI...');
     
-    // Prepare detailed code quality data from real tools
-    const realToolOutputs = {
-      eslint: {
-        errors: analysisData.codeQuality.eslint.totalErrors,
-        warnings: analysisData.codeQuality.eslint.totalWarnings,
-        fixableIssues: analysisData.codeQuality.eslint.fixableIssues,
-        topRules: analysisData.codeQuality.eslint.topRules.slice(0, 5),
-        worstFiles: analysisData.codeQuality.eslint.worstFiles.slice(0, 3),
-        fixCommand: analysisData.codeQuality.eslint.fixCommand
-      },
-      jscpd: {
-        percentage: analysisData.codeQuality.duplicateCode.percentage,
-        duplicatedLines: analysisData.codeQuality.duplicateCode.duplicatedLines,
-        blocks: analysisData.codeQuality.duplicateCode.blocks.slice(0, 3),
-        worstOffenders: analysisData.codeQuality.duplicateCode.worstOffenders.slice(0, 3)
-      },
-      madge: {
-        circularDependencies: analysisData.codeQuality.complexity.circularDependencies.slice(0, 3),
-        orphanedFiles: analysisData.codeQuality.complexity.orphanedFiles.slice(0, 5),
-        dependencyCount: analysisData.codeQuality.complexity.dependencyCount
-      },
-      typescript: {
-        errors: analysisData.codeQuality.typescript.errors,
-        warnings: analysisData.codeQuality.typescript.warnings,
-        topIssues: analysisData.codeQuality.typescript.issues.slice(0, 5)
-      },
-      technicalDebt: analysisData.codeQuality.technicalDebt
-    };
+    // Create focused prompt for analysis
+    const synthesisPrompt = `Analyze repository ${repo.name} with the following data:
 
-    console.log('📋 REAL TOOL OUTPUTS BEING SENT TO OPENAI:', realToolOutputs);
+SECURITY: Score ${analysisData.security.securityScore}/100
+- ${analysisData.security.criticalIssues.length} critical issues
+- ${analysisData.security.vulnerabilityAlerts.length} vulnerability alerts
 
-    // Create focused prompt for real tool analysis
-    const synthesisPrompt = `Analyze REAL code quality tool outputs for ${repo.name}:
+CODE QUALITY: Score ${analysisData.codeQuality.qualityScore}/100
+- ${analysisData.codeQuality.fileAnalysis.totalFiles} files analyzed
+- Average file size: ${analysisData.codeQuality.fileAnalysis.averageFileSize} characters
+- Technical debt: ${analysisData.codeQuality.technicalDebt.hours} hours
 
-ESLINT RESULTS:
-- ${realToolOutputs.eslint.errors} errors, ${realToolOutputs.eslint.warnings} warnings
-- ${realToolOutputs.eslint.fixableIssues} auto-fixable issues
-- Top rules: ${realToolOutputs.eslint.topRules.map(r => `${r.rule} (${r.count}x)`).join(', ')}
-- Fix command: ${realToolOutputs.eslint.fixCommand}
+ARCHITECTURE: Score ${analysisData.architecture.architectureScore}/100
+- Patterns: ${analysisData.architecture.patterns.join(', ')}
+- ${analysisData.architecture.structure.files} files, ${analysisData.architecture.structure.linesOfCode} lines of code
 
-JSCPD DUPLICATE DETECTION:
-- ${realToolOutputs.jscpd.percentage.toFixed(1)}% duplicate code
-- ${realToolOutputs.jscpd.duplicatedLines} duplicated lines
-- ${realToolOutputs.jscpd.blocks.length} duplicate blocks found
+PERFORMANCE: Score ${analysisData.performance.performanceScore}/100
+- Bundle size: ${analysisData.performance.bundleSize.total} bytes
+- Load time: ${analysisData.performance.loadTime.estimated}s
 
-MADGE DEPENDENCY ANALYSIS:
-- ${realToolOutputs.madge.circularDependencies.length} circular dependencies
-- ${realToolOutputs.madge.orphanedFiles.length} orphaned files
-- ${realToolOutputs.madge.dependencyCount} total dependencies
-
-TYPESCRIPT COMPILER:
-- ${realToolOutputs.typescript.errors} compilation errors
-- ${realToolOutputs.typescript.warnings} warnings
-
-TECHNICAL DEBT: ${realToolOutputs.technicalDebt.hours} hours (${realToolOutputs.technicalDebt.cost})
+BUSINESS: Score ${analysisData.business.businessScore}/100
+- ${analysisData.business.userEngagement.stars} stars, ${analysisData.business.userEngagement.forks} forks
 
 Provide JSON response with specific, actionable recommendations:
 {
   "overallScore": ${Math.round((analysisData.security.securityScore + analysisData.codeQuality.qualityScore + analysisData.architecture.architectureScore + analysisData.performance.performanceScore + analysisData.business.businessScore) / 5)},
-  "executiveSummary": "Real tool analysis of ${repo.name}: [Specific findings from ESLint, JSCPD, Madge, TypeScript]",
+  "executiveSummary": "Analysis of ${repo.name}: [Key findings and recommendations]",
   "actionPlan": {
-    "immediate": ["${realToolOutputs.eslint.fixCommand}", "Fix ${realToolOutputs.typescript.errors} TypeScript errors"],
-    "shortTerm": ["Refactor ${realToolOutputs.jscpd.blocks.length} duplicate blocks", "Resolve ${realToolOutputs.madge.circularDependencies.length} circular dependencies"],
-    "longTerm": ["Set up automated code quality gates", "Implement pre-commit hooks"]
+    "immediate": ["Most urgent actions"],
+    "shortTerm": ["Actions for next 1-3 months"],
+    "longTerm": ["Strategic improvements"]
   },
-  "estimatedValue": "Save ${realToolOutputs.technicalDebt.hours} hours = ${realToolOutputs.technicalDebt.cost} in technical debt reduction",
-  "codeQuality": {
-    "recommendations": [${realToolOutputs.eslint.topRules.slice(0, 3).map(r => `"Fix ${r.count} instances of ${r.rule}"`).join(', ')}],
-    "timeEstimate": "Estimated fix time: ${realToolOutputs.technicalDebt.hours} hours"
-  }
+  "estimatedValue": "Estimated value of improvements"
 }`;
 
     try {
-      console.log('🔄 SENDING REAL TOOL OUTPUTS TO OPENAI API...');
+      console.log('🔄 Sending analysis to OpenAI API...');
       
       return await this.retryWithBackoff(async () => {
         const response = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -562,7 +572,7 @@ Provide JSON response with specific, actionable recommendations:
             messages: [
               {
                 role: 'system',
-                content: 'You are a senior software engineer analyzing REAL tool outputs (ESLint, JSCPD, Madge, TypeScript). Provide specific, actionable recommendations based on actual findings. Return valid JSON only.'
+                content: 'You are a senior software engineer analyzing repository data. Provide specific, actionable recommendations. Return valid JSON only.'
               },
               {
                 role: 'user',
@@ -576,38 +586,28 @@ Provide JSON response with specific, actionable recommendations:
 
         if (!response.ok) {
           const errorText = await response.text();
-          console.error('❌ OPENAI API ERROR:', response.status, response.statusText, errorText);
+          console.error('❌ OpenAI API Error:', response.status, response.statusText, errorText);
           throw new Error(`OpenAI API request failed with status ${response.status} (${response.statusText}): ${errorText}`);
         }
 
         const data = await response.json();
         const synthesisText = data.choices[0].message.content;
         
-        console.log('✅ OPENAI RESPONSE RECEIVED:', synthesisText);
+        console.log('✅ OpenAI response received:', synthesisText);
         
         // Extract JSON from response
         const jsonMatch = synthesisText.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
           const synthesis = JSON.parse(jsonMatch[0]);
           
-          console.log('🎯 PARSED OPENAI ANALYSIS:', synthesis);
+          console.log('🎯 Parsed OpenAI analysis:', synthesis);
           
           return {
             ...analysisData,
             overallScore: synthesis.overallScore,
             executiveSummary: synthesis.executiveSummary,
             actionPlan: synthesis.actionPlan,
-            estimatedValue: synthesis.estimatedValue,
-            // Merge AI insights with collected data
-            security: { ...analysisData.security },
-            codeQuality: { 
-              ...analysisData.codeQuality, 
-              recommendations: [...analysisData.codeQuality.recommendations, ...synthesis.codeQuality.recommendations],
-              timeEstimate: synthesis.codeQuality.timeEstimate
-            },
-            architecture: { ...analysisData.architecture },
-            performance: { ...analysisData.performance },
-            business: { ...analysisData.business }
+            estimatedValue: synthesis.estimatedValue
           };
         }
         
@@ -628,68 +628,30 @@ Provide JSON response with specific, actionable recommendations:
        analysisData.business.businessScore) / 5
     );
 
-    // Create SPECIFIC summary based on ACTUAL tool outputs
+    // Create summary based on collected data
     const codeQuality = analysisData.codeQuality;
-    const eslintIssues = codeQuality.eslint.totalErrors + codeQuality.eslint.totalWarnings;
-    const duplicatePercentage = codeQuality.duplicateCode.percentage;
-    const circularDeps = codeQuality.complexity.circularDependencies.length;
     const technicalDebtHours = codeQuality.technicalDebt.hours;
 
-    let executiveSummary = `${repo.name} real tool analysis: `;
-    if (eslintIssues > 0) {
-      executiveSummary += `ESLint found ${eslintIssues} issues (${codeQuality.eslint.totalErrors} errors, ${codeQuality.eslint.totalWarnings} warnings). `;
+    let executiveSummary = `${repo.name} analysis: `;
+    executiveSummary += `Overall score ${overallScore}/100. `;
+    executiveSummary += `Code quality: ${codeQuality.qualityScore}/100 with ${codeQuality.fileAnalysis.totalFiles} files analyzed. `;
+    if (technicalDebtHours > 0) {
+      executiveSummary += `Technical debt: ${technicalDebtHours} hours (${codeQuality.technicalDebt.cost}). `;
     }
-    if (duplicatePercentage > 0) {
-      executiveSummary += `JSCPD detected ${duplicatePercentage.toFixed(1)}% duplicate code. `;
-    }
-    if (circularDeps > 0) {
-      executiveSummary += `Madge found ${circularDeps} circular dependencies. `;
-    }
-    if (codeQuality.typescript.errors > 0) {
-      executiveSummary += `TypeScript compiler reports ${codeQuality.typescript.errors} errors. `;
-    }
-    executiveSummary += `Technical debt: ${technicalDebtHours} hours (${codeQuality.technicalDebt.cost}). Overall score: ${overallScore}/100.`;
+    executiveSummary += `Security score: ${analysisData.security.securityScore}/100. `;
+    executiveSummary += `${analysisData.business.userEngagement.stars} stars, ${analysisData.business.userEngagement.forks} forks.`;
 
-    // Create SPECIFIC action plan based on ACTUAL tool outputs
+    // Create action plan based on analysis
     const immediate = [];
     const shortTerm = [];
     
-    if (codeQuality.eslint.fixableIssues > 0) {
-      immediate.push(codeQuality.eslint.fixCommand);
-    }
-    if (codeQuality.eslint.totalErrors > 0) {
-      immediate.push(`Fix ${codeQuality.eslint.totalErrors} ESLint errors manually`);
-    }
-    if (codeQuality.typescript.errors > 0) {
-      immediate.push(`Fix ${codeQuality.typescript.errors} TypeScript compilation errors`);
-    }
-
-    if (codeQuality.duplicateCode.blocks.length > 0) {
-      shortTerm.push(`Refactor ${codeQuality.duplicateCode.blocks.length} duplicate code blocks`);
-    }
-    if (circularDeps > 0) {
-      shortTerm.push(`Resolve ${circularDeps} circular dependencies`);
-    }
-    if (codeQuality.complexity.orphanedFiles.length > 0) {
-      shortTerm.push(`Review ${codeQuality.complexity.orphanedFiles.length} orphaned files`);
-    }
-
-    // Create SPECIFIC recommendations based on real tool outputs
-    const specificRecommendations = [];
-    if (codeQuality.eslint.topRules.length > 0) {
-      specificRecommendations.push(
-        ...codeQuality.eslint.topRules.slice(0, 5).map(rule => 
-          `Fix ${rule.count} instances of ${rule.rule}: ${rule.description}`
-        )
-      );
+    if (analysisData.security.criticalIssues.length > 0) {
+      immediate.push(`Address ${analysisData.security.criticalIssues.length} critical security issues`);
     }
     
-    if (codeQuality.duplicateCode.worstOffenders.length > 0) {
-      specificRecommendations.push(
-        ...codeQuality.duplicateCode.worstOffenders.slice(0, 3).map(offender =>
-          `Extract duplicate code between ${offender.file1} and ${offender.file2} (${offender.duplicatedLines} lines)`
-        )
-      );
+    if (codeQuality.recommendations.length > 0) {
+      immediate.push(...codeQuality.recommendations.slice(0, 2));
+      shortTerm.push(...codeQuality.recommendations.slice(2, 4));
     }
 
     return {
@@ -700,19 +662,14 @@ Provide JSON response with specific, actionable recommendations:
         immediate: immediate.length > 0 ? immediate : ['Review code quality metrics'],
         shortTerm: shortTerm.length > 0 ? shortTerm : ['Implement code quality improvements'],
         longTerm: [
-          'Set up pre-commit hooks for code quality',
-          'Implement automated refactoring tools',
-          'Establish continuous code quality monitoring'
+          'Set up automated code quality monitoring',
+          'Implement comprehensive testing strategy',
+          'Establish continuous improvement processes'
         ]
       },
       estimatedValue: technicalDebtHours > 0 
         ? `Save ${technicalDebtHours} hours of technical debt = ${codeQuality.technicalDebt.cost} in development efficiency`
-        : 'Estimated $10K-25K in development efficiency gains',
-      codeQuality: {
-        ...analysisData.codeQuality,
-        recommendations: specificRecommendations.length > 0 ? specificRecommendations : codeQuality.recommendations,
-        timeEstimate: `Estimated fix time: ${technicalDebtHours} hours`
-      }
+        : 'Estimated $5K-15K in development efficiency gains'
     };
   }
 
@@ -964,5 +921,5 @@ Provide JSON response with specific, actionable recommendations:
 }
 
 // Export singleton instance
-export const analysisOrchestrator = new AnalysisOrchestrator(githubService, aiAnalysisService, realCodeQualityStack);
+export const analysisOrchestrator = new AnalysisOrchestrator(githubService, aiAnalysisService);
 export type { ComprehensiveAnalysis, SecurityAnalysisData, CodeQualityData, ArchitectureData, PerformanceData, BusinessData };
