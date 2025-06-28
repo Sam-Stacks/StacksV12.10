@@ -64,7 +64,7 @@ import {
 } from 'lucide-react';
 import { GitHubUser, GitHubRepo, RepoStats } from '../types/github';
 import { githubService } from '../services/github';
-import OverviewTab from './OverviewTab';
+import RepositoryAnalysis from './RepositoryAnalysis';
 
 interface DashboardProps {
   user: GitHubUser;
@@ -273,7 +273,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
 
   if (selectedRepo) {
     return (
-      <OverviewTab 
+      <RepositoryAnalysis 
         repo={selectedRepo} 
         user={user} 
         onBack={handleBackToRepos}
