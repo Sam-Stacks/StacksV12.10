@@ -95,7 +95,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
   const [loading, setLoading] = useState(true);
   const [aiLoading, setAiLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'code' | 'activity' | 'insights'>('overview');
-  const [openaiKey, setOpenaiKey] = useState('');
+  const [openaiKey, setOpenaiKey] = useState(import.meta.env.VITE_OPENAI_API_KEY || '');
   const [showOpenAIInput, setShowOpenAIInput] = useState(false);
 
   useEffect(() => {
@@ -133,6 +133,10 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
         releases: []
       });
 
+      // Auto-start AI analysis if we have an API key
+      if (openaiKey) {
+        await performAIAnalysis();
+      }
     } catch (error) {
       console.error('Failed to load repository analysis:', error);
     } finally {
@@ -152,6 +156,9 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
       if (files.length === 0) {
         throw new Error('No source files found for analysis');
       }
+
+      // Set the OpenAI key in the service
+      aiAnalysisService.setOpenAIKey(openaiKey);
 
       const mvpResult = await aiAnalysisService.analyzeWithOpenAI(
         files,
@@ -174,7 +181,6 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
       return;
     }
 
-    aiAnalysisService.setOpenAIKey(openaiKey);
     setShowOpenAIInput(false);
     await performAIAnalysis();
   };
@@ -712,7 +718,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                     <div className="liquid-loader mx-auto mb-6" />
                     <h3 className="text-2xl font-bold text-white mb-4">Analyzing Repository Intelligence</h3>
                     <p className="text-gray-400">
-                      Fetching source files and analyzing code patterns...
+                      Fetching source files and analyzing code patterns with AI...
                     </p>
                   </>
                 ) : (
@@ -723,7 +729,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                       Get AI-powered insights about your repository's purpose, completion level, and recommendations.
                     </p>
                     
-                    {!showOpenAIInput ? (
+                    {!openaiKey ? (
                       <div className="space-y-4">
                         <button
                           onClick={() => setShowOpenAIInput(true)}
@@ -736,7 +742,17 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                           OpenAI API key required for intelligent code analysis
                         </p>
                       </div>
-                    ) : (
+                    ) : !showOpenAIInput ? (
+                      <button
+                        onClick={performAIAnalysis}
+                        className="px-8 py-4 bg-gradient-to-r from-green-500 to-blue-500 rounded-xl font-bold text-white hover:scale-105 transition-transform glow-neon morph-button"
+                      >
+                        <Brain className="w-5 h-5 inline mr-3" />
+                        Start AI Analysis
+                      </button>
+                    ) : null}
+                    
+                    {showOpenAIInput && (
                       <div className="max-w-md mx-auto space-y-4">
                         <input
                           type="password"
