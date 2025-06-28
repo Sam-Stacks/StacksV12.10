@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { 
   ArrowLeft,
@@ -50,8 +50,6 @@ import {
   Building
 } from 'lucide-react';
 import { GitHubUser, GitHubRepo } from '../types/github';
-import { githubService } from '../services/github';
-import { aiAnalysisService } from '../services/aiAnalysis';
 
 interface RepositoryAnalysisProps {
   repo: GitHubRepo;
@@ -84,6 +82,29 @@ interface MVPAnalysis {
   recommendations: string[];
 }
 
+interface DeepCodeIssue {
+  id: string;
+  severity: 'critical' | 'major' | 'minor';
+  category: 'functionality' | 'security' | 'performance' | 'architecture' | 'maintainability';
+  title: string;
+  description: string;
+  whyIssue: string;
+  intendedBehavior: string;
+  actualBehavior: string;
+  businessImpact: string;
+  file: string;
+  startLine: number;
+  endLine: number;
+  affectedCode: string;
+  surroundingContext: string;
+  fixStrategy: string;
+  detailedSteps: string[];
+  codeExample: string;
+  testingSteps: string[];
+  relatedFiles: string[];
+  riskLevel: 'low' | 'medium' | 'high';
+}
+
 const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ 
   repo, 
   user, 
@@ -92,19 +113,35 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
 }) => {
   const [analysis, setAnalysis] = useState<RepoAnalysis | null>(null);
   const [mvpAnalysis, setMvpAnalysis] = useState<MVPAnalysis | null>(null);
+  const [codeIssues, setCodeIssues] = useState<DeepCodeIssue[]>([]);
   const [loading, setLoading] = useState(true);
   const [aiLoading, setAiLoading] = useState(false);
+  const [codeAnalysisLoading, setCodeAnalysisLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'code' | 'activity' | 'insights'>('overview');
   const [openaiKey, setOpenaiKey] = useState(import.meta.env.VITE_OPENAI_API_KEY || '');
+  const [githubToken, setGithubToken] = useState(import.meta.env.VITE_GITHUB_TOKEN || '');
   const [showOpenAIInput, setShowOpenAIInput] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     loadRepositoryAnalysis();
   }, [repo.full_name]);
 
+  // Get headers for GitHub API calls
+  const getGitHubHeaders = () => {
+    const headers: Record<string, string> = {
+      'Accept': 'application/vnd.github.v3+json',
+    };
+    if (githubToken) {
+      headers['Authorization'] = `token ${githubToken}`;
+    }
+    return headers;
+  };
+
   const loadRepositoryAnalysis = async () => {
     try {
       setLoading(true);
+      setError(null);
       
       const [
         commits,
@@ -139,56 +176,314 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
       }
     } catch (error) {
       console.error('Failed to load repository analysis:', error);
+      setError(`Failed to load repository data: ${error instanceof Error ? error.message : 'Unknown error'}`);
     } finally {
       setLoading(false);
     }
   };
 
   const performAIAnalysis = async () => {
+    if (!openaiKey) {
+      setError('OpenAI API key is required for AI analysis');
+      return;
+    }
+
     try {
       setAiLoading(true);
+      setError(null);
       
-      const files = await aiAnalysisService.fetchRepositoryFiles(
-        repo.full_name,
-        githubService['token']
-      );
-
+      // Fetch repository files for analysis
+      const files = await fetchRepositoryFiles();
+      
       if (files.length === 0) {
         throw new Error('No source files found for analysis');
       }
 
-      // Set the OpenAI key in the service
-      aiAnalysisService.setOpenAIKey(openaiKey);
-
-      const mvpResult = await aiAnalysisService.analyzeWithOpenAI(
-        files,
-        repo.name,
-        repo.description
-      );
-
+      // Generate AI analysis
+      const mvpResult = await generateAIAnalysis(files);
       setMvpAnalysis(mvpResult);
+
     } catch (error) {
       console.error('AI analysis failed:', error);
-      alert('AI analysis failed. Please check your OpenAI API key and try again.');
+      setError(`AI analysis failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
     } finally {
       setAiLoading(false);
     }
   };
 
-  const handleOpenAIAnalysis = async () => {
-    if (!openaiKey.trim()) {
-      alert('Please enter your OpenAI API key');
+  const performCodeAnalysis = async () => {
+    if (!openaiKey) {
+      setError('OpenAI API key is required for code analysis');
       return;
     }
 
-    setShowOpenAIInput(false);
-    await performAIAnalysis();
+    try {
+      setCodeAnalysisLoading(true);
+      setError(null);
+
+      // Fetch source files for deep analysis
+      const sourceFiles = await fetchSourceFiles();
+      
+      if (sourceFiles.length === 0) {
+        throw new Error('No source files found for code analysis');
+      }
+
+      // Analyze each file for issues
+      const issues: DeepCodeIssue[] = [];
+      
+      for (const file of sourceFiles.slice(0, 10)) { // Limit to avoid API costs
+        const fileIssues = await analyzeFileDeep(file);
+        issues.push(...fileIssues);
+      }
+
+      setCodeIssues(issues);
+
+    } catch (error) {
+      console.error('Code analysis failed:', error);
+      setError(`Code analysis failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    } finally {
+      setCodeAnalysisLoading(false);
+    }
+  };
+
+  const fetchRepositoryFiles = async () => {
+    const response = await fetch(`https://api.github.com/repos/${repo.full_name}/git/trees/main?recursive=1`, {
+      headers: getGitHubHeaders()
+    });
+    
+    if (!response.ok) {
+      throw new Error(`Failed to fetch repository tree: ${response.status}`);
+    }
+    
+    const tree = await response.json();
+    
+    // Filter for relevant files
+    const relevantFiles = tree.tree.filter((file: any) => 
+      file.type === 'blob' &&
+      (file.path.endsWith('.tsx') || 
+       file.path.endsWith('.ts') || 
+       file.path.endsWith('.js') || 
+       file.path.endsWith('.jsx') ||
+       file.path === 'package.json' ||
+       file.path === 'README.md') &&
+      !file.path.includes('node_modules') &&
+      !file.path.includes('.git')
+    );
+
+    return relevantFiles.slice(0, 20); // Limit files to analyze
+  };
+
+  const fetchSourceFiles = async () => {
+    const files = await fetchRepositoryFiles();
+    
+    // Fetch content for source files only
+    const sourceFiles = await Promise.all(
+      files.filter(file => 
+        file.path.endsWith('.tsx') || 
+        file.path.endsWith('.ts') || 
+        file.path.endsWith('.js') || 
+        file.path.endsWith('.jsx')
+      ).slice(0, 10).map(async (file: any) => {
+        try {
+          const contentResponse = await fetch(file.url, {
+            headers: getGitHubHeaders()
+          });
+          
+          if (!contentResponse.ok) {
+            throw new Error(`Failed to fetch file content: ${contentResponse.status}`);
+          }
+          
+          const contentData = await contentResponse.json();
+          const content = atob(contentData.content.replace(/\n/g, ''));
+          
+          return {
+            path: file.path,
+            content,
+            size: file.size,
+            lines: content.split('\n')
+          };
+        } catch (error) {
+          console.error(`Failed to fetch ${file.path}:`, error);
+          return null;
+        }
+      })
+    );
+
+    return sourceFiles.filter(Boolean);
+  };
+
+  const generateAIAnalysis = async (files: any[]): Promise<MVPAnalysis> => {
+    const analysisPrompt = `
+Analyze this GitHub repository and provide a comprehensive assessment:
+
+Repository: ${repo.name}
+Description: ${repo.description || 'No description provided'}
+Language: ${repo.language}
+Size: ${repo.size}KB
+Stars: ${repo.stargazers_count}
+Forks: ${repo.forks_count}
+Files analyzed: ${files.length}
+File types: ${files.map(f => f.path).join(', ')}
+
+Provide analysis in this exact JSON format:
+{
+  "inferredPurpose": "What this repository is intended to be",
+  "currentState": "What the repository actually contains right now",
+  "completionLevel": number between 0-100,
+  "workingFeatures": ["list of working features"],
+  "missingFeatures": ["list of missing core features"],
+  "shouldRemove": ["elements that should be removed"],
+  "nextPriority": "most important next step",
+  "architectureScore": number between 0-100,
+  "technicalDebt": ["specific technical debt items"],
+  "recommendations": ["specific actionable recommendations"]
+}
+
+Base your analysis on actual evidence from the repository data provided.
+Be honest about completion status and realistic about what needs work.
+`;
+
+    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${openaiKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: 'gpt-4',
+        messages: [
+          {
+            role: 'system',
+            content: 'You are a senior software architect analyzing GitHub repositories. Provide specific, actionable insights based on actual repository data. Be honest about completion status and realistic about what needs work.'
+          },
+          {
+            role: 'user',
+            content: analysisPrompt
+          }
+        ],
+        max_tokens: 1500,
+        temperature: 0.3
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`OpenAI API error: ${response.status} ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    const aiResponse = data.choices[0]?.message?.content || '';
+    
+    try {
+      return JSON.parse(aiResponse);
+    } catch (parseError) {
+      throw new Error('Failed to parse AI analysis response');
+    }
+  };
+
+  const analyzeFileDeep = async (file: any): Promise<DeepCodeIssue[]> => {
+    const analysisPrompt = `
+DEEP CODE ANALYSIS REQUEST
+
+File: ${file.path}
+Code to analyze:
+\`\`\`typescript
+${file.content}
+\`\`\`
+
+ANALYSIS REQUIREMENTS:
+1. Identify specific functionality issues - what's broken and WHY
+2. Find architectural problems - coupling, responsibility violations
+3. Detect security vulnerabilities with real impact assessment
+4. Performance issues with actual bottleneck identification
+5. Maintainability problems that will cause future pain
+
+For each issue found, provide:
+- EXACT line numbers and code snippets
+- WHY it's a problem (technical explanation)
+- INTENDED vs ACTUAL behavior
+- Business/user impact
+- Step-by-step fix with code examples
+
+Return as JSON array with this structure:
+{
+  "issues": [
+    {
+      "severity": "critical|major|minor",
+      "category": "functionality|security|performance|architecture|maintainability",
+      "title": "Specific issue title",
+      "description": "What exactly is wrong",
+      "whyIssue": "Technical explanation of why this is a problem",
+      "intendedBehavior": "What this code should do",
+      "actualBehavior": "What this code actually does",
+      "businessImpact": "Real-world impact on users",
+      "startLine": number,
+      "endLine": number,
+      "affectedCode": "exact code snippet",
+      "surroundingContext": "code context around the issue",
+      "fixStrategy": "high-level approach",
+      "detailedSteps": ["step 1", "step 2"],
+      "codeExample": "exact replacement code",
+      "testingSteps": ["how to verify fix"],
+      "relatedFiles": ["files that might be affected"],
+      "riskLevel": "low|medium|high"
+    }
+  ]
+}
+`;
+
+    try {
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${openaiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model: 'gpt-4',
+          messages: [
+            {
+              role: 'system',
+              content: 'You are a senior software architect and code reviewer. Provide deep, actionable analysis of code issues with specific line numbers, explanations, and fixes. Always include WHY something is an issue and provide exact code solutions.'
+            },
+            {
+              role: 'user',
+              content: analysisPrompt
+            }
+          ],
+          max_tokens: 2000,
+          temperature: 0.3
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`OpenAI API error: ${response.status}`);
+      }
+
+      const data = await response.json();
+      const aiResponse = data.choices[0]?.message?.content || '';
+      
+      try {
+        const parsed = JSON.parse(aiResponse);
+        return parsed.issues.map((issue: any, index: number) => ({
+          id: `${file.path}-${index}`,
+          file: file.path,
+          ...issue
+        }));
+      } catch (parseError) {
+        console.error('Failed to parse AI response for file:', file.path, parseError);
+        return [];
+      }
+
+    } catch (error) {
+      console.error('Code analysis failed for file:', file.path, error);
+      return [];
+    }
   };
 
   const fetchCommits = async () => {
     try {
       const response = await fetch(`https://api.github.com/repos/${repo.full_name}/commits?per_page=100`, {
-        headers: githubService['getHeaders']()
+        headers: getGitHubHeaders()
       });
       if (response.ok) {
         return await response.json();
@@ -203,7 +498,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
   const fetchContributors = async () => {
     try {
       const response = await fetch(`https://api.github.com/repos/${repo.full_name}/contributors`, {
-        headers: githubService['getHeaders']()
+        headers: getGitHubHeaders()
       });
       if (response.ok) {
         return await response.json();
@@ -218,7 +513,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
   const fetchLanguages = async () => {
     try {
       const response = await fetch(`https://api.github.com/repos/${repo.full_name}/languages`, {
-        headers: githubService['getHeaders']()
+        headers: getGitHubHeaders()
       });
       if (response.ok) {
         return await response.json();
@@ -233,7 +528,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
   const fetchIssues = async () => {
     try {
       const response = await fetch(`https://api.github.com/repos/${repo.full_name}/issues?state=all&per_page=100`, {
-        headers: githubService['getHeaders']()
+        headers: getGitHubHeaders()
       });
       if (response.ok) {
         return await response.json();
@@ -248,7 +543,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
   const fetchPullRequests = async () => {
     try {
       const response = await fetch(`https://api.github.com/repos/${repo.full_name}/pulls?state=all&per_page=100`, {
-        headers: githubService['getHeaders']()
+        headers: getGitHubHeaders()
       });
       if (response.ok) {
         return await response.json();
@@ -263,7 +558,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
   const fetchBranches = async () => {
     try {
       const response = await fetch(`https://api.github.com/repos/${repo.full_name}/branches`, {
-        headers: githubService['getHeaders']()
+        headers: getGitHubHeaders()
       });
       if (response.ok) {
         return await response.json();
@@ -273,6 +568,15 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
       console.error('Failed to fetch branches:', error);
       return [];
     }
+  };
+
+  const handleOpenAIAnalysis = async () => {
+    if (!openaiKey.trim()) {
+      alert('Please enter your OpenAI API key');
+      return;
+    }
+    setShowOpenAIInput(false);
+    await performAIAnalysis();
   };
 
   const getLanguageColor = (language: string) => {
@@ -348,6 +652,25 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
             Analyzing {repo.name}...
           </motion.p>
           <p className="text-gray-500 text-sm mt-2">Processing repository data</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error && !analysis) {
+    return (
+      <div className="min-h-screen bg-black flex items-center justify-center cyber-grid">
+        <div className="animated-bg" />
+        <div className="text-center relative z-10">
+          <AlertTriangle className="w-16 h-16 text-red-400 mx-auto mb-4" />
+          <h2 className="text-2xl font-bold text-white mb-2">Analysis Failed</h2>
+          <p className="text-red-400 mb-4">{error}</p>
+          <button 
+            onClick={onBack}
+            className="px-6 py-3 bg-blue-500/20 text-blue-400 rounded-lg hover:bg-blue-500/30 transition-colors"
+          >
+            ← Back to Dashboard
+          </button>
         </div>
       </div>
     );
@@ -430,6 +753,17 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
       </header>
 
       <div className="max-w-7xl mx-auto px-6 py-8 relative z-10">
+        {/* Error Alert */}
+        {error && (
+          <div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4" />
+              <span className="font-medium">Warning:</span>
+              {error}
+            </div>
+          </div>
+        )}
+
         {/* Repository Header */}
         <div className="prismatic rounded-3xl p-8 glow-intense mb-8">
           <div className="flex flex-col lg:flex-row items-start justify-between gap-6">
@@ -756,7 +1090,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                       <div className="max-w-md mx-auto space-y-4">
                         <input
                           type="password"
-                          placeholder="sk-..."
+                          placeholder="sk-proj-..."
                           value={openaiKey}
                           onChange={(e) => setOpenaiKey(e.target.value)}
                           className="w-full px-4 py-3 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-blue-400 focus:outline-none font-medium"
@@ -890,6 +1224,9 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                               src={commit.author?.avatar_url || commit.committer?.avatar_url}
                               alt={commit.commit.author.name}
                               className="w-8 h-8 rounded-full"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
                             />
                             <div className="flex-1">
                               <p className="text-white font-medium text-sm mb-1">
@@ -912,17 +1249,157 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
           </div>
         )}
 
-        {/* Other tabs remain the same */}
+        {/* Code Analysis Tab */}
         {activeTab === 'code' && (
-          <div className="text-center py-16">
-            <Code className="w-24 h-24 text-gray-600 mx-auto mb-6" />
-            <h3 className="text-3xl font-bold text-white mb-4">Code Analysis</h3>
-            <p className="text-gray-400 text-lg">
-              Deep code analysis features coming next...
-            </p>
+          <div className="space-y-8">
+            {codeIssues.length > 0 ? (
+              <>
+                <div className="prismatic rounded-2xl p-6">
+                  <h3 className="text-2xl font-bold text-white mb-4">🔍 Deep Code Analysis</h3>
+                  <p className="text-gray-300 mb-6">AI-powered analysis of your source code with specific fixes</p>
+                  
+                  <div className="grid grid-cols-4 gap-4 mb-6">
+                    {['critical', 'major', 'minor'].map(severity => {
+                      const count = codeIssues.filter(issue => issue.severity === severity).length;
+                      return (
+                        <div key={severity} className="text-center p-4 glass rounded-lg">
+                          <div className={`text-2xl font-bold ${
+                            severity === 'critical' ? 'text-red-400' :
+                            severity === 'major' ? 'text-orange-400' : 'text-yellow-400'
+                          }`}>
+                            {count}
+                          </div>
+                          <div className="text-sm text-gray-400 capitalize">{severity}</div>
+                        </div>
+                      );
+                    })}
+                    <div className="text-center p-4 glass rounded-lg">
+                      <div className="text-2xl font-bold text-blue-400">{codeIssues.length}</div>
+                      <div className="text-sm text-gray-400">Total Issues</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-6">
+                  {codeIssues.map((issue) => (
+                    <div key={issue.id} className="prismatic rounded-2xl p-6">
+                      <div className="flex items-start justify-between mb-4">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-3 mb-2">
+                            <span className={`px-2 py-1 rounded text-xs font-medium ${
+                              issue.severity === 'critical' ? 'bg-red-500/30 text-red-400' :
+                              issue.severity === 'major' ? 'bg-orange-500/30 text-orange-400' :
+                              'bg-yellow-500/30 text-yellow-400'
+                            }`}>
+                              {issue.severity.toUpperCase()}
+                            </span>
+                            <span className="text-purple-400 text-sm capitalize">{issue.category}</span>
+                            <span className="text-gray-400 text-sm">Lines {issue.startLine}-{issue.endLine}</span>
+                          </div>
+                          
+                          <h3 className="font-bold text-lg mb-2 text-white">{issue.title}</h3>
+                          <p className="text-gray-300 mb-4">{issue.description}</p>
+                          
+                          <div className="grid md:grid-cols-2 gap-4 mb-4">
+                            <div>
+                              <h4 className="font-medium text-green-400 mb-2">✅ Intended Behavior</h4>
+                              <p className="text-gray-300 text-sm">{issue.intendedBehavior}</p>
+                            </div>
+                            <div>
+                              <h4 className="font-medium text-red-400 mb-2">❌ Actual Behavior</h4>
+                              <p className="text-gray-300 text-sm">{issue.actualBehavior}</p>
+                            </div>
+                          </div>
+
+                          <div className="mb-4">
+                            <h4 className="font-medium text-purple-400 mb-2">💼 Business Impact</h4>
+                            <p className="text-gray-300 text-sm">{issue.businessImpact}</p>
+                          </div>
+
+                          <div className="mb-4">
+                            <h4 className="font-medium text-blue-400 mb-2">💻 Affected Code</h4>
+                            <pre className="bg-black/50 rounded p-3 text-sm overflow-x-auto">
+                              <code>{issue.affectedCode}</code>
+                            </pre>
+                          </div>
+
+                          <div className="bg-green-900/20 rounded p-3 mb-4">
+                            <div className="flex justify-between items-center mb-2">
+                              <span className="text-green-400 text-sm font-medium">✨ Fixed Code</span>
+                              <button 
+                                onClick={() => navigator.clipboard.writeText(issue.codeExample)}
+                                className="text-xs bg-green-500/20 text-green-400 px-2 py-1 rounded hover:bg-green-500/30"
+                              >
+                                📋 Copy
+                              </button>
+                            </div>
+                            <pre className="text-sm overflow-x-auto">
+                              <code>{issue.codeExample}</code>
+                            </pre>
+                          </div>
+
+                          <div className="space-y-2">
+                            <h4 className="font-medium text-yellow-400">🧪 Testing Steps</h4>
+                            {issue.testingSteps.map((step, index) => (
+                              <div key={index} className="text-sm text-gray-300 flex items-start gap-2">
+                                <span className="text-yellow-400">•</span>
+                                {step}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="prismatic rounded-2xl p-8 text-center">
+                {codeAnalysisLoading ? (
+                  <>
+                    <div className="liquid-loader mx-auto mb-6" />
+                    <h3 className="text-2xl font-bold text-white mb-4">Analyzing Source Code</h3>
+                    <p className="text-gray-400">
+                      Performing deep code analysis with AI...
+                    </p>
+                  </>
+                ) : !openaiKey ? (
+                  <>
+                    <Code className="w-24 h-24 text-gray-600 mx-auto mb-6" />
+                    <h3 className="text-3xl font-bold text-white mb-4">Deep Code Analysis</h3>
+                    <p className="text-gray-400 text-lg mb-8">
+                      AI-powered analysis of your source code with specific line-by-line fixes.
+                    </p>
+                    <button
+                      onClick={() => setShowOpenAIInput(true)}
+                      className="px-8 py-4 bg-gradient-to-r from-blue-500 to-purple-500 rounded-xl font-bold text-white hover:scale-105 transition-transform glow-neon morph-button"
+                    >
+                      <Key className="w-5 h-5 inline mr-3" />
+                      Add OpenAI API Key for Code Analysis
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Code className="w-24 h-24 text-gray-600 mx-auto mb-6" />
+                    <h3 className="text-3xl font-bold text-white mb-4">Deep Code Analysis</h3>
+                    <p className="text-gray-400 text-lg mb-8">
+                      Analyze your source code for specific issues with AI-powered fixes.
+                    </p>
+                    <button
+                      onClick={performCodeAnalysis}
+                      className="px-8 py-4 bg-gradient-to-r from-green-500 to-blue-500 rounded-xl font-bold text-white hover:scale-105 transition-transform glow-neon morph-button"
+                    >
+                      <Code className="w-5 h-5 inline mr-3" />
+                      Start Code Analysis
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         )}
 
+        {/* Activity Tab */}
         {activeTab === 'activity' && (
           <div className="text-center py-16">
             <Activity className="w-24 h-24 text-gray-600 mx-auto mb-6" />
@@ -933,6 +1410,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
           </div>
         )}
 
+        {/* Insights Tab */}
         {activeTab === 'insights' && (
           <div className="text-center py-16">
             <Sparkles className="w-24 h-24 text-gray-600 mx-auto mb-6" />
