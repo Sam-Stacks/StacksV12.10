@@ -145,6 +145,186 @@ body {
   100% { transform: rotate(360deg); }
 }
 
+/* NEW: Molecular Stack Particle System */
+.molecular-particles {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.particle-molecule {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  background: rgba(59, 130, 246, 0.6);
+  border-radius: 50%;
+  box-shadow: 0 0 4px rgba(59, 130, 246, 0.8);
+}
+
+/* Stack Formation Particles - Different layers */
+.stack-layer-1 {
+  animation: stack-formation-1 12s ease-in-out infinite;
+  background: rgba(59, 130, 246, 0.7);
+  box-shadow: 0 0 6px rgba(59, 130, 246, 0.9);
+}
+
+.stack-layer-2 {
+  animation: stack-formation-2 14s ease-in-out infinite;
+  background: rgba(168, 85, 247, 0.7);
+  box-shadow: 0 0 6px rgba(168, 85, 247, 0.9);
+}
+
+.stack-layer-3 {
+  animation: stack-formation-3 16s ease-in-out infinite;
+  background: rgba(236, 72, 153, 0.7);
+  box-shadow: 0 0 6px rgba(236, 72, 153, 0.9);
+}
+
+.stack-layer-4 {
+  animation: stack-formation-4 18s ease-in-out infinite;
+  background: rgba(6, 182, 212, 0.7);
+  box-shadow: 0 0 6px rgba(6, 182, 212, 0.9);
+}
+
+/* Molecular formation animations - particles swirl in and stack */
+@keyframes stack-formation-1 {
+  0% {
+    transform: translate(calc(50vw + 200px), calc(50vh + 200px)) rotate(0deg) scale(0);
+    opacity: 0;
+  }
+  15% {
+    transform: translate(calc(50vw + 100px), calc(50vh + 100px)) rotate(90deg) scale(0.5);
+    opacity: 0.3;
+  }
+  30% {
+    transform: translate(calc(50vw + 50px), calc(50vh + 50px)) rotate(180deg) scale(0.8);
+    opacity: 0.6;
+  }
+  45% {
+    transform: translate(calc(50vw + 20px), calc(50vh + 20px)) rotate(270deg) scale(1);
+    opacity: 0.8;
+  }
+  60% {
+    transform: translate(calc(50vw + 0px), calc(50vh + 0px)) rotate(360deg) scale(1.2);
+    opacity: 1;
+  }
+  75% {
+    transform: translate(calc(50vw - 10px), calc(50vh - 10px)) rotate(450deg) scale(1);
+    opacity: 0.8;
+  }
+  90% {
+    transform: translate(calc(50vw - 20px), calc(50vh - 20px)) rotate(540deg) scale(0.6);
+    opacity: 0.4;
+  }
+  100% {
+    transform: translate(calc(50vw - 50px), calc(50vh - 50px)) rotate(720deg) scale(0);
+    opacity: 0;
+  }
+}
+
+@keyframes stack-formation-2 {
+  0% {
+    transform: translate(calc(30vw + 150px), calc(30vh + 150px)) rotate(0deg) scale(0);
+    opacity: 0;
+  }
+  20% {
+    transform: translate(calc(30vw + 80px), calc(30vh + 80px)) rotate(120deg) scale(0.6);
+    opacity: 0.4;
+  }
+  40% {
+    transform: translate(calc(30vw + 30px), calc(30vh + 30px)) rotate(240deg) scale(1);
+    opacity: 0.8;
+  }
+  60% {
+    transform: translate(calc(30vw + 0px), calc(30vh + 0px)) rotate(360deg) scale(1.3);
+    opacity: 1;
+  }
+  80% {
+    transform: translate(calc(30vw - 20px), calc(30vh - 20px)) rotate(480deg) scale(0.8);
+    opacity: 0.5;
+  }
+  100% {
+    transform: translate(calc(30vw - 60px), calc(30vh - 60px)) rotate(720deg) scale(0);
+    opacity: 0;
+  }
+}
+
+@keyframes stack-formation-3 {
+  0% {
+    transform: translate(calc(70vw + 180px), calc(70vh + 180px)) rotate(0deg) scale(0);
+    opacity: 0;
+  }
+  25% {
+    transform: translate(calc(70vw + 90px), calc(70vh + 90px)) rotate(150deg) scale(0.7);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translate(calc(70vw + 20px), calc(70vh + 20px)) rotate(300deg) scale(1.1);
+    opacity: 0.9;
+  }
+  75% {
+    transform: translate(calc(70vw - 10px), calc(70vh - 10px)) rotate(450deg) scale(0.9);
+    opacity: 0.6;
+  }
+  100% {
+    transform: translate(calc(70vw - 40px), calc(70vh - 40px)) rotate(720deg) scale(0);
+    opacity: 0;
+  }
+}
+
+@keyframes stack-formation-4 {
+  0% {
+    transform: translate(calc(20vw + 220px), calc(80vh + 220px)) rotate(0deg) scale(0);
+    opacity: 0;
+  }
+  30% {
+    transform: translate(calc(20vw + 110px), calc(80vh + 110px)) rotate(180deg) scale(0.8);
+    opacity: 0.6;
+  }
+  60% {
+    transform: translate(calc(20vw + 30px), calc(80vh + 30px)) rotate(360deg) scale(1.2);
+    opacity: 1;
+  }
+  90% {
+    transform: translate(calc(20vw - 15px), calc(80vh - 15px)) rotate(540deg) scale(0.7);
+    opacity: 0.3;
+  }
+  100% {
+    transform: translate(calc(20vw - 50px), calc(80vh - 50px)) rotate(720deg) scale(0);
+    opacity: 0;
+  }
+}
+
+/* Connecting lines between particles in stacks */
+.particle-connection {
+  position: absolute;
+  height: 1px;
+  background: linear-gradient(90deg, 
+    transparent 0%, 
+    rgba(59, 130, 246, 0.3) 20%, 
+    rgba(168, 85, 247, 0.4) 50%, 
+    rgba(236, 72, 153, 0.3) 80%, 
+    transparent 100%);
+  transform-origin: left center;
+  animation: connection-pulse 8s ease-in-out infinite;
+}
+
+@keyframes connection-pulse {
+  0%, 100% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scaleX(1);
+  }
+}
+
 /* Clean holographic text with better readability */
 .holographic {
   background: linear-gradient(45deg, 

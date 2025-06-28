@@ -1,10 +1,66 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Github, Zap, BarChart3, Lock, Sparkles, Star, Code, Cpu, Rocket } from 'lucide-react';
 
 interface LandingPageProps {
   onGitHubAuth: (username: string) => void;
 }
+
+const MolecularParticles: React.FC = () => {
+  const [particles, setParticles] = useState<Array<{
+    id: number;
+    x: number;
+    y: number;
+    layer: number;
+    delay: number;
+  }>>([]);
+
+  useEffect(() => {
+    // Generate hundreds of particles for molecular stack formation
+    const newParticles = [];
+    for (let i = 0; i < 200; i++) {
+      newParticles.push({
+        id: i,
+        x: Math.random() * 100, // Random starting position
+        y: Math.random() * 100,
+        layer: (i % 4) + 1, // 4 different stack layers
+        delay: Math.random() * 20, // Staggered animation delays
+      });
+    }
+    setParticles(newParticles);
+  }, []);
+
+  return (
+    <div className="molecular-particles">
+      {particles.map((particle) => (
+        <div
+          key={particle.id}
+          className={`particle-molecule stack-layer-${particle.layer}`}
+          style={{
+            left: `${particle.x}%`,
+            top: `${particle.y}%`,
+            animationDelay: `${particle.delay}s`,
+          }}
+        />
+      ))}
+      
+      {/* Connection lines that appear between particles */}
+      {[...Array(50)].map((_, i) => (
+        <div
+          key={`connection-${i}`}
+          className="particle-connection"
+          style={{
+            left: `${Math.random() * 80 + 10}%`,
+            top: `${Math.random() * 80 + 10}%`,
+            width: `${Math.random() * 100 + 50}px`,
+            transform: `rotate(${Math.random() * 360}deg)`,
+            animationDelay: `${Math.random() * 8}s`,
+          }}
+        />
+      ))}
+    </div>
+  );
+};
 
 const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
   const [isLoading, setIsLoading] = useState(false);
@@ -23,6 +79,9 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
     <div className="min-h-screen relative overflow-hidden cyber-grid">
       {/* RESTORED: Beautiful animated background */}
       <div className="animated-bg" />
+      
+      {/* NEW: Molecular Stack Particles */}
+      <MolecularParticles />
 
       {/* Main content - NO mouse tracking, elements stay still */}
       <div className="relative z-10 flex items-center justify-center min-h-screen px-4">
