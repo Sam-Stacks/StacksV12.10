@@ -446,7 +446,8 @@ Be brutally honest but constructive. Provide value that developers and business 
       });
 
       if (!response.ok) {
-        throw new Error('OpenAI synthesis failed');
+        const errorText = await response.text();
+        throw new Error(`OpenAI API request failed with status ${response.status} (${response.statusText}): ${errorText}`);
       }
 
       const data = await response.json();
@@ -472,7 +473,7 @@ Be brutally honest but constructive. Provide value that developers and business 
         };
       }
       
-      throw new Error('Failed to parse OpenAI synthesis');
+      throw new Error('Failed to parse OpenAI synthesis - no valid JSON found in response');
     } catch (error) {
       console.error('OpenAI synthesis failed:', error);
       return this.createBasicAnalysis(analysisData, repo);
