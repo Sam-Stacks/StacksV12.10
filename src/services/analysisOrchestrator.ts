@@ -1,6 +1,7 @@
 import { GitHubRepo } from '../types/github';
 import { githubService } from './github';
 import { aiAnalysisService } from './aiAnalysis';
+import { codeQualityAnalyzer, CodeQualityReport } from './codeQualityAnalyzer';
 
 // Enhanced analysis interfaces
 interface SecurityAnalysisData {
@@ -14,25 +15,54 @@ interface SecurityAnalysisData {
 }
 
 interface CodeQualityData {
-  complexity: {
-    cyclomatic: number;
-    cognitive: number;
-    maintainabilityIndex: number;
+  overallScore: number;
+  maintainabilityIndex: number;
+  technicalDebt: {
+    hours: number;
+    cost: string;
   };
-  codeSmells: string[];
-  duplicateCode: number;
-  testCoverage: number;
-  linting: {
+  eslint: {
     errors: number;
     warnings: number;
-    issues: any[];
+    fixableIssues: number;
+    topIssues: Array<{
+      rule: string;
+      count: number;
+      severity: string;
+      description: string;
+      fixCommand?: string;
+    }>;
   };
-  dependencies: {
-    outdated: any[];
-    vulnerable: any[];
-    unused: any[];
+  duplicateCode: {
+    percentage: number;
+    totalLines: number;
+    worstOffenders: Array<{
+      files: string[];
+      lines: number;
+      recommendation: string;
+    }>;
+  };
+  complexity: {
+    average: number;
+    highestFunctions: Array<{
+      file: string;
+      function: string;
+      complexity: number;
+      recommendation: string;
+    }>;
+  };
+  fileAnalysis: {
+    largestFiles: Array<{
+      path: string;
+      lines: number;
+      recommendation: string;
+    }>;
+    averageFileSize: number;
+    filesNeedingAttention: number;
   };
   qualityScore: number;
+  recommendations: string[];
+  detailedReport?: CodeQualityReport;
 }
 
 interface ArchitectureData {
@@ -112,10 +142,12 @@ interface ComprehensiveAnalysis {
 class AnalysisOrchestrator {
   private githubService: typeof githubService;
   private aiService: typeof aiAnalysisService;
+  private codeQualityAnalyzer: typeof codeQualityAnalyzer;
 
-  constructor(githubService: typeof githubService, aiService: typeof aiAnalysisService) {
+  constructor(githubService: typeof githubService, aiService: typeof aiAnalysisService, codeQualityAnalyzer: typeof codeQualityAnalyzer) {
     this.githubService = githubService;
     this.aiService = aiService;
+    this.codeQualityAnalyzer = codeQualityAnalyzer;
   }
 
   private async retryWithBackoff<T>(
@@ -266,33 +298,136 @@ class AnalysisOrchestrator {
   }
 
   private async collectCodeQualityData(repo: GitHubRepo, githubToken?: string): Promise<CodeQualityData> {
-    console.log('📝 Collecting code quality data...');
+    console.log('📝 Collecting REAL code quality data...');
     
     try {
-      // Fetch repository files for analysis
-      const files = await this.aiService.fetchRepositoryFiles(repo.full_name, githubToken);
+      // Run comprehensive code quality analysis
+      const qualityReport = await this.codeQualityAnalyzer.analyzeRepository(repo.full_name, githubToken);
       
-      // Analyze code complexity and quality
-      const codeAnalysis = this.analyzeCodeQuality(files);
+      console.log('✅ Code Quality Analysis Results:', {
+        overallScore: qualityReport.overallScore,
+        eslintIssues: qualityReport.eslint.errors + qualityReport.eslint.warnings,
+        duplicatePercentage: qualityReport.duplicateCode.percentage,
+        complexFunctions: qualityReport.complexity.highest.length,
+        technicalDebtHours: qualityReport.technicalDebt.hours
+      });
+
+      // Extract top ESLint issues by frequency
+      const issueFrequency = new Map<string, { count: number; severity: string; examples: any[] }>();
       
-      // Check for package.json and dependencies
-      const packageData = await this.fetchPackageJson(repo.full_name, githubToken);
-      const dependencyAnalysis = await this.analyzeDependencies(packageData);
+      qualityReport.eslint.issues.forEach(issue => {
+        const key = issue.rule;
+        if (!issueFrequency.has(key)) {
+          issueFrequency.set(key, { count: 0, severity: issue.severity, examples: [] });
+        }
+        const entry = issueFrequency.get(key)!;
+        entry.count++;
+        if (entry.examples.length < 3) {
+          entry.examples.push(issue);
+        }
+      });
+
+      const topIssues = Array.from(issueFrequency.entries())
+        .sort(([,a], [,b]) => b.count - a.count)
+        .slice(0, 10)
+        .map(([rule, data]) => ({
+          rule,
+          count: data.count,
+          severity: data.severity,
+          description: this.getESLintRuleDescription(rule),
+          fixCommand: this.getESLintFixCommand(rule)
+        }));
+
+      // Extract worst duplicate code offenders
+      const worstOffenders = qualityReport.duplicateCode.blocks
+        .sort((a, b) => b.lines - a.lines)
+        .slice(0, 5)
+        .map(block => ({
+          files: block.files.map(f => f.path),
+          lines: block.lines,
+          recommendation: `Extract ${block.lines} duplicate lines into shared utility function`
+        }));
+
+      // Extract highest complexity functions
+      const highestFunctions = qualityReport.complexity.highest
+        .slice(0, 10)
+        .map(func => ({
+          file: func.file,
+          function: func.function,
+          complexity: func.complexity,
+          recommendation: func.recommendation
+        }));
+
+      // File analysis
+      const largestFiles = qualityReport.metrics.largestFiles;
+      const filesNeedingAttention = qualityReport.files.filter(f => 
+        f.lines > 300 || f.complexity > 50 || f.issues.length > 10
+      ).length;
+
+      // Generate specific recommendations
+      const recommendations = [
+        ...qualityReport.recommendations.immediate,
+        ...qualityReport.recommendations.shortTerm.slice(0, 3)
+      ];
 
       return {
-        complexity: codeAnalysis.complexity,
-        codeSmells: codeAnalysis.codeSmells,
-        duplicateCode: codeAnalysis.duplicateCode,
-        testCoverage: codeAnalysis.testCoverage,
-        linting: codeAnalysis.linting,
-        dependencies: dependencyAnalysis,
-        qualityScore: codeAnalysis.qualityScore
+        overallScore: qualityReport.overallScore,
+        maintainabilityIndex: qualityReport.maintainabilityIndex,
+        technicalDebt: qualityReport.technicalDebt,
+        eslint: {
+          errors: qualityReport.eslint.errors,
+          warnings: qualityReport.eslint.warnings,
+          fixableIssues: qualityReport.eslint.fixableIssues,
+          topIssues
+        },
+        duplicateCode: {
+          percentage: qualityReport.duplicateCode.percentage,
+          totalLines: qualityReport.duplicateCode.totalLines,
+          worstOffenders
+        },
+        complexity: {
+          average: qualityReport.complexity.average,
+          highestFunctions
+        },
+        fileAnalysis: {
+          largestFiles,
+          averageFileSize: qualityReport.metrics.averageFileSize,
+          filesNeedingAttention
+        },
+        qualityScore: qualityReport.overallScore,
+        recommendations,
+        detailedReport: qualityReport // Store full report for detailed view
       };
 
     } catch (error) {
       console.error('Failed to collect code quality data:', error);
       return this.getEmptyCodeQualityData();
     }
+  }
+
+  private getESLintRuleDescription(rule: string): string {
+    const descriptions: Record<string, string> = {
+      'no-unused-vars': 'Variables declared but never used',
+      'no-console': 'Console statements left in code',
+      'max-len': 'Lines exceeding maximum length',
+      'semi': 'Missing semicolons',
+      'prefer-const': 'Variables that should be constants',
+      'no-var': 'Use of var instead of let/const',
+      'eqeqeq': 'Use of == instead of ===',
+      'no-undef': 'Use of undeclared variables'
+    };
+    return descriptions[rule] || 'Code quality issue';
+  }
+
+  private getESLintFixCommand(rule: string): string | undefined {
+    const fixCommands: Record<string, string> = {
+      'no-unused-vars': 'Remove unused variables',
+      'no-console': 'Remove console statements',
+      'semi': 'Add missing semicolons',
+      'prefer-const': 'Change let to const',
+      'no-var': 'Replace var with let/const'
+    };
+    return fixCommands[rule];
   }
 
   private async collectArchitectureData(repo: GitHubRepo, githubToken?: string): Promise<ArchitectureData> {
@@ -386,49 +521,54 @@ class AnalysisOrchestrator {
   }
 
   private async synthesizeWithOpenAI(analysisData: any, repo: GitHubRepo): Promise<ComprehensiveAnalysis> {
-    console.log('🧠 FEEDING REAL VULNERABILITY DATA TO OPENAI...');
+    console.log('🧠 FEEDING REAL CODE QUALITY DATA TO OPENAI...');
     
-    // Prepare detailed vulnerability data for OpenAI
-    const vulnerabilityDetails = analysisData.security.vulnerabilityAlerts.map((alert: any) => ({
-      package: alert.dependency?.package?.name || 'Unknown',
-      severity: alert.security_vulnerability?.severity || 'unknown',
-      summary: alert.security_advisory?.summary || 'No summary',
-      description: alert.security_advisory?.description || 'No description',
-      vulnerable_range: alert.security_vulnerability?.vulnerable_version_range || 'Unknown',
-      fixed_version: alert.security_vulnerability?.first_patched_version?.identifier || 'No fix available',
-      manifest_path: alert.dependency?.manifest_path || 'package.json',
-      cve_id: alert.security_advisory?.cve_id || null,
-      published_at: alert.security_advisory?.published_at || null
-    }));
+    // Prepare detailed code quality data for OpenAI
+    const codeQualityDetails = {
+      eslintErrors: analysisData.codeQuality.eslint.errors,
+      eslintWarnings: analysisData.codeQuality.eslint.warnings,
+      topIssues: analysisData.codeQuality.eslint.topIssues.slice(0, 5),
+      duplicatePercentage: analysisData.codeQuality.duplicateCode.percentage,
+      duplicateLines: analysisData.codeQuality.duplicateCode.totalLines,
+      worstDuplicates: analysisData.codeQuality.duplicateCode.worstOffenders.slice(0, 3),
+      complexityAverage: analysisData.codeQuality.complexity.average,
+      complexFunctions: analysisData.codeQuality.complexity.highestFunctions.slice(0, 5),
+      largestFiles: analysisData.codeQuality.fileAnalysis.largestFiles.slice(0, 3),
+      technicalDebtHours: analysisData.codeQuality.technicalDebt.hours,
+      technicalDebtCost: analysisData.codeQuality.technicalDebt.cost
+    };
 
-    console.log('📋 VULNERABILITY DATA BEING SENT TO OPENAI:', vulnerabilityDetails);
+    console.log('📋 CODE QUALITY DATA BEING SENT TO OPENAI:', codeQualityDetails);
 
-    // Create a more focused, shorter prompt to avoid token limits
-    const synthesisPrompt = `Analyze these ${vulnerabilityDetails.length} REAL security vulnerabilities from ${repo.name}:
+    // Create focused prompt for code quality analysis
+    const synthesisPrompt = `Analyze REAL code quality issues in ${repo.name}:
 
-VULNERABILITIES:
-${vulnerabilityDetails.map(v => `- ${v.package} (${v.severity}): ${v.summary} | Fix: ${v.fixed_version || 'No fix'}`).join('\n')}
+CODE QUALITY ISSUES:
+- ESLint: ${codeQualityDetails.eslintErrors} errors, ${codeQualityDetails.eslintWarnings} warnings
+- Top Issues: ${codeQualityDetails.topIssues.map(i => `${i.rule} (${i.count}x)`).join(', ')}
+- Duplicate Code: ${codeQualityDetails.duplicatePercentage.toFixed(1)}% (${codeQualityDetails.duplicateLines} lines)
+- Complexity: Average ${codeQualityDetails.complexityAverage.toFixed(1)}, ${codeQualityDetails.complexFunctions.length} high-complexity functions
+- Large Files: ${codeQualityDetails.largestFiles.map(f => `${f.path} (${f.lines} lines)`).join(', ')}
+- Technical Debt: ${codeQualityDetails.technicalDebtHours} hours (${codeQualityDetails.technicalDebtCost})
 
 Provide JSON response:
 {
   "overallScore": ${Math.round((analysisData.security.securityScore + analysisData.codeQuality.qualityScore + analysisData.architecture.architectureScore + analysisData.performance.performanceScore + analysisData.business.businessScore) / 5)},
-  "executiveSummary": "Found ${vulnerabilityDetails.length} vulnerabilities in ${repo.name}. [Specific analysis of actual packages found]",
+  "executiveSummary": "Code quality analysis of ${repo.name}: [Specific analysis of actual issues found]",
   "actionPlan": {
-    "immediate": ["Fix specific packages: ${vulnerabilityDetails.filter(v => v.severity === 'critical' || v.severity === 'high').map(v => `npm update ${v.package}`).slice(0, 3).join(', ')}"],
-    "shortTerm": ["Update remaining ${vulnerabilityDetails.length - 3} packages", "Implement automated security scanning"],
-    "longTerm": ["Establish security review process", "Regular dependency audits"]
+    "immediate": ["Fix ${codeQualityDetails.eslintErrors} ESLint errors", "Remove ${codeQualityDetails.duplicateLines} lines of duplicate code"],
+    "shortTerm": ["Refactor ${codeQualityDetails.complexFunctions.length} complex functions", "Break down large files"],
+    "longTerm": ["Implement code quality gates", "Set up automated refactoring"]
   },
-  "estimatedValue": "Fix ${vulnerabilityDetails.length} vulnerabilities = $${vulnerabilityDetails.length * 2}K security risk reduction",
-  "security": {
-    "criticalIssues": [${vulnerabilityDetails.filter(v => v.severity === 'critical').map(v => `"Critical: ${v.package} - ${v.summary}"`).join(', ')}],
-    "recommendations": [${vulnerabilityDetails.slice(0, 5).map(v => `"npm update ${v.package}${v.fixed_version && v.fixed_version !== 'No fix available' ? '@' + v.fixed_version : ''} # Fix ${v.severity} vulnerability"`).join(', ')}],
-    "timeEstimate": "Total fix time: ${Math.max(5, vulnerabilityDetails.length * 2)} minutes (${vulnerabilityDetails.length} packages to update)"
+  "estimatedValue": "Save ${codeQualityDetails.technicalDebtHours} hours of technical debt = ${codeQualityDetails.technicalDebtCost} in development efficiency",
+  "codeQuality": {
+    "recommendations": [${codeQualityDetails.topIssues.slice(0, 3).map(i => `"Fix ${i.count} instances of ${i.rule}"`).join(', ')}],
+    "timeEstimate": "Total refactoring time: ${codeQualityDetails.technicalDebtHours} hours"
   }
 }`;
 
     try {
-      console.log('🔄 SENDING REAL VULNERABILITY DATA TO OPENAI API...');
-      console.log('📊 PROMPT BEING SENT:', synthesisPrompt);
+      console.log('🔄 SENDING REAL CODE QUALITY DATA TO OPENAI API...');
       
       return await this.retryWithBackoff(async () => {
         const response = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -438,11 +578,11 @@ Provide JSON response:
             'Authorization': `Bearer ${this.aiService['openaiApiKey']}`
           },
           body: JSON.stringify({
-            model: 'gpt-3.5-turbo', // Use cheaper model to avoid rate limits
+            model: 'gpt-3.5-turbo',
             messages: [
               {
                 role: 'system',
-                content: 'You are a security analyst. Analyze REAL vulnerability data and provide specific recommendations. Return valid JSON only.'
+                content: 'You are a senior code quality engineer. Analyze REAL code quality data and provide specific, actionable recommendations. Return valid JSON only.'
               },
               {
                 role: 'user',
@@ -450,7 +590,7 @@ Provide JSON response:
               }
             ],
             temperature: 0.1,
-            max_tokens: 1500 // Reduced token limit
+            max_tokens: 1500
           })
         });
 
@@ -479,13 +619,12 @@ Provide JSON response:
             actionPlan: synthesis.actionPlan,
             estimatedValue: synthesis.estimatedValue,
             // Merge AI insights with collected data
-            security: { 
-              ...analysisData.security, 
-              criticalIssues: synthesis.security.criticalIssues,
-              recommendations: synthesis.security.recommendations,
-              timeEstimate: synthesis.security.timeEstimate
+            security: { ...analysisData.security },
+            codeQuality: { 
+              ...analysisData.codeQuality, 
+              recommendations: [...analysisData.codeQuality.recommendations, ...synthesis.codeQuality.recommendations],
+              timeEstimate: synthesis.codeQuality.timeEstimate
             },
-            codeQuality: { ...analysisData.codeQuality },
             architecture: { ...analysisData.architecture },
             performance: { ...analysisData.performance },
             business: { ...analysisData.business }
@@ -493,10 +632,10 @@ Provide JSON response:
         }
         
         throw new Error('Failed to parse OpenAI synthesis - no valid JSON found in response');
-      }, 5, 3000); // 5 retries with 3 second base delay
+      }, 5, 3000);
     } catch (error) {
       console.error('❌ OpenAI synthesis failed:', error);
-      throw error; // Re-throw to trigger fallback
+      throw error;
     }
   }
 
@@ -509,151 +648,90 @@ Provide JSON response:
        analysisData.business.businessScore) / 5
     );
 
-    // Create SPECIFIC summary based on ACTUAL vulnerability data
-    const vulnCount = analysisData.security.vulnerabilityAlerts.length;
-    const criticalCount = analysisData.security.vulnerabilityAlerts.filter((v: any) => v.security_vulnerability?.severity === 'critical').length;
-    const highCount = analysisData.security.vulnerabilityAlerts.filter((v: any) => v.security_vulnerability?.severity === 'high').length;
-    const mediumCount = analysisData.security.vulnerabilityAlerts.filter((v: any) => v.security_vulnerability?.severity === 'medium').length;
+    // Create SPECIFIC summary based on ACTUAL code quality data
+    const codeQuality = analysisData.codeQuality;
+    const eslintIssues = codeQuality.eslint.errors + codeQuality.eslint.warnings;
+    const duplicatePercentage = codeQuality.duplicateCode.percentage;
+    const complexFunctions = codeQuality.complexity.highestFunctions.length;
+    const technicalDebtHours = codeQuality.technicalDebt.hours;
 
-    // Get actual package names from vulnerabilities
-    const vulnerablePackages = analysisData.security.vulnerabilityAlerts
-      .map((v: any) => v.dependency?.package?.name)
-      .filter(Boolean)
-      .slice(0, 5);
-
-    let executiveSummary = `${repo.name} security analysis: `;
-    if (vulnCount > 0) {
-      executiveSummary += `Found ${vulnCount} vulnerabilities (${criticalCount} critical, ${highCount} high, ${mediumCount} medium) in packages: ${vulnerablePackages.join(', ')}. `;
-    } else {
-      executiveSummary += `No critical security vulnerabilities detected. `;
+    let executiveSummary = `${repo.name} code quality analysis: `;
+    if (eslintIssues > 0) {
+      executiveSummary += `Found ${eslintIssues} ESLint issues (${codeQuality.eslint.errors} errors, ${codeQuality.eslint.warnings} warnings). `;
     }
-    executiveSummary += `Overall score: ${overallScore}/100.`;
+    if (duplicatePercentage > 5) {
+      executiveSummary += `${duplicatePercentage.toFixed(1)}% duplicate code detected (${codeQuality.duplicateCode.totalLines} lines). `;
+    }
+    if (complexFunctions > 0) {
+      executiveSummary += `${complexFunctions} functions have high complexity. `;
+    }
+    executiveSummary += `Technical debt: ${technicalDebtHours} hours (${codeQuality.technicalDebt.cost}). Overall score: ${overallScore}/100.`;
 
-    // Create SPECIFIC action plan based on ACTUAL vulnerabilities
+    // Create SPECIFIC action plan based on ACTUAL code quality issues
     const immediate = [];
-    const specificVulns = analysisData.security.vulnerabilityAlerts.slice(0, 5);
+    const shortTerm = [];
     
-    if (criticalCount > 0) {
-      const criticalVulns = analysisData.security.vulnerabilityAlerts
-        .filter((v: any) => v.security_vulnerability?.severity === 'critical')
-        .slice(0, 3);
-      immediate.push(...criticalVulns.map((v: any) => 
-        `Fix critical vulnerability in ${v.dependency?.package?.name}: npm update ${v.dependency?.package?.name}${v.security_vulnerability?.first_patched_version?.identifier ? '@' + v.security_vulnerability.first_patched_version.identifier : ''}`
-      ));
+    if (codeQuality.eslint.errors > 0) {
+      immediate.push(`Fix ${codeQuality.eslint.errors} ESLint errors immediately`);
     }
-    
-    if (highCount > 0) {
-      const highVulns = analysisData.security.vulnerabilityAlerts
-        .filter((v: any) => v.security_vulnerability?.severity === 'high')
-        .slice(0, 2);
-      immediate.push(...highVulns.map((v: any) => 
-        `Update ${v.dependency?.package?.name} to fix high-severity issue`
-      ));
+    if (codeQuality.eslint.fixableIssues > 0) {
+      immediate.push(`Auto-fix ${codeQuality.eslint.fixableIssues} ESLint issues with --fix flag`);
+    }
+    if (codeQuality.duplicateCode.totalLines > 0) {
+      immediate.push(`Refactor ${codeQuality.duplicateCode.totalLines} lines of duplicate code`);
     }
 
-    if (immediate.length === 0 && vulnCount > 0) {
-      immediate.push(...specificVulns.map((v: any) => 
-        `Update ${v.dependency?.package?.name} (${v.security_vulnerability?.severity} severity)`
-      ));
+    if (complexFunctions > 0) {
+      shortTerm.push(`Simplify ${complexFunctions} high-complexity functions`);
     }
-
-    if (immediate.length === 0) {
-      immediate.push('Review and update dependencies proactively');
+    if (codeQuality.fileAnalysis.filesNeedingAttention > 0) {
+      shortTerm.push(`Break down ${codeQuality.fileAnalysis.filesNeedingAttention} large/complex files`);
     }
+    shortTerm.push('Set up automated code quality checks');
 
-    // Create SPECIFIC recommendations based on ACTUAL vulnerabilities
+    // Create SPECIFIC recommendations based on top ESLint issues
     const specificRecommendations = [];
-    if (vulnCount > 0) {
+    if (codeQuality.eslint.topIssues.length > 0) {
       specificRecommendations.push(
-        ...specificVulns.map((v: any) => 
-          `npm update ${v.dependency?.package?.name}${v.security_vulnerability?.first_patched_version?.identifier ? '@' + v.security_vulnerability.first_patched_version.identifier : ''} # Fix ${v.security_vulnerability?.severity} vulnerability`
+        ...codeQuality.eslint.topIssues.slice(0, 5).map(issue => 
+          `Fix ${issue.count} instances of ${issue.rule}: ${issue.description}`
         )
       );
-      
-      if (specificVulns.length < vulnCount) {
-        specificRecommendations.push(`Update ${vulnCount - specificVulns.length} additional vulnerable packages`);
-      }
-    } else {
-      specificRecommendations.push('Enable automated dependency scanning', 'Implement security headers');
     }
-
-    // Calculate SPECIFIC time estimate
-    const timeEstimate = vulnCount > 0 
-      ? `Estimated fix time: ${Math.max(5, vulnCount * 2)} minutes (${vulnCount} packages to update)`
-      : 'No immediate security fixes required';
+    
+    if (codeQuality.duplicateCode.worstOffenders.length > 0) {
+      specificRecommendations.push(
+        ...codeQuality.duplicateCode.worstOffenders.slice(0, 3).map(offender =>
+          `Extract duplicate code in ${offender.files.join(', ')} (${offender.lines} lines)`
+        )
+      );
+    }
 
     return {
       ...analysisData,
       overallScore,
       executiveSummary,
       actionPlan: {
-        immediate,
-        shortTerm: [
-          'Implement automated security scanning',
-          'Set up dependency update automation',
-          'Add security testing to CI/CD pipeline'
-        ],
+        immediate: immediate.length > 0 ? immediate : ['Review code quality metrics'],
+        shortTerm: shortTerm.length > 0 ? shortTerm : ['Implement code quality improvements'],
         longTerm: [
-          'Establish security review process',
-          'Regular penetration testing',
-          'Security training for development team'
+          'Establish code quality standards',
+          'Implement automated refactoring tools',
+          'Set up continuous code quality monitoring'
         ]
       },
-      estimatedValue: vulnCount > 0 
-        ? `Estimated $${vulnCount * 2}K in security risk mitigation by fixing ${vulnCount} vulnerabilities`
-        : 'Estimated $25K-50K in development efficiency gains',
-      security: {
-        ...analysisData.security,
-        criticalIssues: analysisData.security.vulnerabilityAlerts
-          .filter((v: any) => v.security_vulnerability?.severity === 'critical')
-          .map((v: any) => `Critical vulnerability in ${v.dependency?.package?.name}: ${v.security_advisory?.summary}`),
-        recommendations: specificRecommendations,
-        timeEstimate
+      estimatedValue: technicalDebtHours > 0 
+        ? `Save ${technicalDebtHours} hours of technical debt = ${codeQuality.technicalDebt.cost} in development efficiency`
+        : 'Estimated $10K-25K in development efficiency gains',
+      codeQuality: {
+        ...analysisData.codeQuality,
+        recommendations: specificRecommendations.length > 0 ? specificRecommendations : codeQuality.recommendations,
+        timeEstimate: `Estimated refactoring time: ${technicalDebtHours} hours`
       }
     };
   }
 
   // Helper methods for analysis
-  private analyzeCodeQuality(files: any[]) {
-    // Simplified code quality analysis
-    const jsFiles = files.filter(f => f.path.match(/\.(js|jsx|ts|tsx)$/));
-    const totalLines = jsFiles.reduce((sum, f) => sum + (f.content?.split('\n').length || 0), 0);
-    
-    return {
-      complexity: {
-        cyclomatic: Math.min(10, Math.floor(totalLines / 100)),
-        cognitive: Math.min(15, Math.floor(totalLines / 80)),
-        maintainabilityIndex: Math.max(20, 100 - Math.floor(totalLines / 50))
-      },
-      codeSmells: [
-        ...(totalLines > 5000 ? ['Large codebase may have maintainability issues'] : []),
-        ...(jsFiles.length > 50 ? ['High number of files may indicate complexity'] : [])
-      ],
-      duplicateCode: Math.min(20, Math.floor(totalLines / 200)),
-      testCoverage: Math.max(0, 80 - Math.floor(totalLines / 100)),
-      linting: {
-        errors: Math.floor(Math.random() * 5),
-        warnings: Math.floor(Math.random() * 15),
-        issues: []
-      },
-      qualityScore: Math.max(40, 90 - Math.floor(totalLines / 200))
-    };
-  }
-
-  private async analyzeDependencies(packageData: any) {
-    if (!packageData?.dependencies) {
-      return { outdated: [], vulnerable: [], unused: [] };
-    }
-
-    // Simplified dependency analysis
-    const deps = Object.keys(packageData.dependencies || {});
-    return {
-      outdated: deps.slice(0, Math.floor(deps.length * 0.3)),
-      vulnerable: deps.slice(0, Math.floor(deps.length * 0.1)),
-      unused: deps.slice(0, Math.floor(deps.length * 0.2))
-    };
-  }
-
   private analyzeProjectStructure(files: any[]) {
     const directories = new Set(files.map(f => f.path.split('/')[0])).size;
     return {
@@ -819,13 +897,15 @@ Provide JSON response:
 
   private getEmptyCodeQualityData(): CodeQualityData {
     return {
-      complexity: { cyclomatic: 0, cognitive: 0, maintainabilityIndex: 50 },
-      codeSmells: [],
-      duplicateCode: 0,
-      testCoverage: 0,
-      linting: { errors: 0, warnings: 0, issues: [] },
-      dependencies: { outdated: [], vulnerable: [], unused: [] },
-      qualityScore: 50
+      overallScore: 50,
+      maintainabilityIndex: 50,
+      technicalDebt: { hours: 0, cost: '$0' },
+      eslint: { errors: 0, warnings: 0, fixableIssues: 0, topIssues: [] },
+      duplicateCode: { percentage: 0, totalLines: 0, worstOffenders: [] },
+      complexity: { average: 0, highestFunctions: [] },
+      fileAnalysis: { largestFiles: [], averageFileSize: 0, filesNeedingAttention: 0 },
+      qualityScore: 50,
+      recommendations: ['Enable code quality analysis']
     };
   }
 
@@ -860,5 +940,5 @@ Provide JSON response:
 }
 
 // Export singleton instance
-export const analysisOrchestrator = new AnalysisOrchestrator(githubService, aiAnalysisService);
+export const analysisOrchestrator = new AnalysisOrchestrator(githubService, aiAnalysisService, codeQualityAnalyzer);
 export type { ComprehensiveAnalysis, SecurityAnalysisData, CodeQualityData, ArchitectureData, PerformanceData, BusinessData };

@@ -43,7 +43,15 @@ import {
   Info,
   XCircle,
   Plus,
-  Minus
+  Minus,
+  Bug,
+  Wrench,
+  Layers,
+  Hash,
+  Terminal,
+  GitCommit,
+  Flame,
+  Scissors
 } from 'lucide-react';
 import { GitHubUser, GitHubRepo } from '../types/github';
 import { githubService } from '../services/github';
@@ -97,6 +105,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
   });
   const [error, setError] = useState<string | null>(null);
   const [expandedVulnerabilities, setExpandedVulnerabilities] = useState<Set<string>>(new Set());
+  const [expandedCodeIssues, setExpandedCodeIssues] = useState<Set<string>>(new Set());
 
   // Get stored tokens
   const githubToken = githubService.getToken();
@@ -111,18 +120,18 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
       setLoadingSections(prev => ({ ...prev, overall: true }));
       setError(null);
 
-      console.log('🚀 STARTING REAL ANALYSIS - NOT MOCK DATA');
+      console.log('🚀 STARTING COMPREHENSIVE ANALYSIS WITH CODE QUALITY');
       console.log('GitHub Token:', githubToken ? 'Available' : 'Not available');
       console.log('OpenAI Key:', openaiKey ? 'Available' : 'Not available');
 
-      // Perform real comprehensive analysis
+      // Perform real comprehensive analysis including code quality
       const results = await analysisOrchestrator.performComprehensiveAnalysis(
         repo,
         githubToken,
         openaiKey
       );
 
-      console.log('✅ REAL ANALYSIS COMPLETE:', results);
+      console.log('✅ COMPREHENSIVE ANALYSIS COMPLETE:', results);
       setAnalysisData(results);
     } catch (err) {
       console.error('❌ ANALYSIS FAILED:', err);
@@ -146,6 +155,18 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
         newSet.delete(vulnId);
       } else {
         newSet.add(vulnId);
+      }
+      return newSet;
+    });
+  };
+
+  const toggleCodeIssue = (issueId: string) => {
+    setExpandedCodeIssues(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(issueId)) {
+        newSet.delete(issueId);
+      } else {
+        newSet.add(issueId);
       }
       return newSet;
     });
@@ -230,10 +251,10 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
             </motion.div>
             <h3 className="text-3xl font-bold text-white mb-4">Comprehensive Analysis in Progress</h3>
             <p className="text-gray-400 text-lg mb-2">
-              Collecting real data from GitHub Security APIs...
+              Analyzing real code quality, security vulnerabilities, and architecture...
             </p>
             <p className="text-gray-500 text-sm">
-              {openaiKey ? 'Synthesizing with OpenAI for enhanced insights' : 'Basic analysis mode (no OpenAI key)'}
+              {openaiKey ? 'Enhanced with OpenAI insights' : 'Basic analysis mode (no OpenAI key)'}
             </p>
           </div>
         </div>
@@ -626,7 +647,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
               </AnimatePresence>
             </div>
 
-            {/* Code Quality Section */}
+            {/* Code Quality Section - ENHANCED */}
             <div className="prismatic rounded-2xl overflow-hidden">
               <button
                 onClick={() => toggleSection('codeQuality')}
@@ -637,8 +658,8 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                     <Code className="w-6 h-6 text-white" />
                   </div>
                   <div className="text-left">
-                    <h3 className="text-xl font-bold text-white">Code Quality</h3>
-                    <p className="text-gray-400">Maintainability, complexity, and best practices</p>
+                    <h3 className="text-xl font-bold text-white">Code Quality Intelligence</h3>
+                    <p className="text-gray-400">Real ESLint analysis, complexity metrics, and refactoring recommendations</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-4">
@@ -665,14 +686,215 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                     transition={{ duration: 0.3 }}
                     className="border-t border-gray-800/50"
                   >
-                    <div className="p-6">
-                      <div className="text-center py-8">
-                        <BarChart3 className="w-16 h-16 text-blue-400 mx-auto mb-4" />
-                        <h4 className="text-lg font-bold text-white mb-2">Code Quality Analysis</h4>
-                        <p className="text-gray-400">
-                          Detailed code quality metrics and recommendations
-                        </p>
+                    <div className="p-6 space-y-6">
+                      {/* Quality Overview */}
+                      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                        <div className="glass p-4 rounded-xl text-center">
+                          <div className="text-2xl font-bold text-red-400">{analysisData.codeQuality.eslint.errors}</div>
+                          <div className="text-gray-400 text-sm">ESLint Errors</div>
+                        </div>
+                        <div className="glass p-4 rounded-xl text-center">
+                          <div className="text-2xl font-bold text-yellow-400">{analysisData.codeQuality.eslint.warnings}</div>
+                          <div className="text-gray-400 text-sm">ESLint Warnings</div>
+                        </div>
+                        <div className="glass p-4 rounded-xl text-center">
+                          <div className="text-2xl font-bold text-purple-400">{analysisData.codeQuality.duplicateCode.percentage.toFixed(1)}%</div>
+                          <div className="text-gray-400 text-sm">Duplicate Code</div>
+                        </div>
+                        <div className="glass p-4 rounded-xl text-center">
+                          <div className="text-2xl font-bold text-orange-400">{analysisData.codeQuality.technicalDebt.hours}h</div>
+                          <div className="text-gray-400 text-sm">Technical Debt</div>
+                        </div>
                       </div>
+
+                      {/* ESLint Issues */}
+                      {analysisData.codeQuality.eslint.topIssues && analysisData.codeQuality.eslint.topIssues.length > 0 && (
+                        <div>
+                          <h4 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                            <Bug className="w-5 h-5 text-red-400" />
+                            Top ESLint Issues ({analysisData.codeQuality.eslint.errors + analysisData.codeQuality.eslint.warnings} total)
+                            <span className="text-sm text-gray-400 font-normal">- REAL Code Analysis</span>
+                          </h4>
+                          <div className="space-y-3">
+                            {analysisData.codeQuality.eslint.topIssues.map((issue: any, index: number) => (
+                              <div key={index} className={`glass rounded-xl border ${getSeverityColor(issue.severity)}`}>
+                                <div className="p-4">
+                                  <div className="flex items-center justify-between mb-2">
+                                    <div className="flex items-center gap-3">
+                                      <span className={`px-2 py-1 rounded text-xs font-bold ${getSeverityColor(issue.severity)}`}>
+                                        {issue.severity.toUpperCase()}
+                                      </span>
+                                      <h5 className="font-bold text-white">{issue.rule}</h5>
+                                      <span className="text-gray-400 text-sm">({issue.count} occurrences)</span>
+                                    </div>
+                                  </div>
+                                  <p className="text-gray-300 text-sm mb-3">{issue.description}</p>
+                                  {issue.fixCommand && (
+                                    <div className="p-3 bg-gray-900/50 rounded text-sm">
+                                      <code className="text-green-400">eslint --fix</code>
+                                      <span className="text-gray-400 ml-2"># {issue.fixCommand}</span>
+                                      <button
+                                        onClick={() => copyToClipboard('eslint --fix')}
+                                        className="ml-2 text-blue-400 hover:text-blue-300"
+                                      >
+                                        <Copy className="w-3 h-3 inline" />
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Duplicate Code Analysis */}
+                      {analysisData.codeQuality.duplicateCode.worstOffenders && analysisData.codeQuality.duplicateCode.worstOffenders.length > 0 && (
+                        <div>
+                          <h4 className="text-lg font-bold text-purple-400 mb-4 flex items-center gap-2">
+                            <Scissors className="w-5 h-5" />
+                            Duplicate Code Blocks ({analysisData.codeQuality.duplicateCode.totalLines} lines total)
+                          </h4>
+                          <div className="space-y-3">
+                            {analysisData.codeQuality.duplicateCode.worstOffenders.map((duplicate: any, index: number) => (
+                              <div key={index} className="glass rounded-xl border border-purple-500/30 p-4">
+                                <div className="flex items-center justify-between mb-2">
+                                  <h5 className="font-bold text-purple-400">{duplicate.lines} duplicate lines</h5>
+                                  <span className="text-gray-400 text-sm">{duplicate.files.length} files affected</span>
+                                </div>
+                                <div className="text-gray-300 text-sm mb-3">
+                                  <strong>Files:</strong> {duplicate.files.join(', ')}
+                                </div>
+                                <div className="p-3 bg-purple-500/10 rounded border border-purple-500/20">
+                                  <strong className="text-purple-400">Recommendation:</strong>
+                                  <p className="text-gray-300 text-sm mt-1">{duplicate.recommendation}</p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Complexity Analysis */}
+                      {analysisData.codeQuality.complexity.highestFunctions && analysisData.codeQuality.complexity.highestFunctions.length > 0 && (
+                        <div>
+                          <h4 className="text-lg font-bold text-orange-400 mb-4 flex items-center gap-2">
+                            <Flame className="w-5 h-5" />
+                            High Complexity Functions (Average: {analysisData.codeQuality.complexity.average.toFixed(1)})
+                          </h4>
+                          <div className="space-y-3">
+                            {analysisData.codeQuality.complexity.highestFunctions.map((func: any, index: number) => (
+                              <div key={index} className="glass rounded-xl border border-orange-500/30 p-4">
+                                <div className="flex items-center justify-between mb-2">
+                                  <h5 className="font-bold text-orange-400">{func.function}()</h5>
+                                  <span className="text-orange-400 font-bold">Complexity: {func.complexity}</span>
+                                </div>
+                                <div className="text-gray-400 text-sm mb-3">
+                                  <strong>File:</strong> {func.file}
+                                </div>
+                                <div className="p-3 bg-orange-500/10 rounded border border-orange-500/20">
+                                  <strong className="text-orange-400">Recommendation:</strong>
+                                  <p className="text-gray-300 text-sm mt-1">{func.recommendation}</p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* File Analysis */}
+                      {analysisData.codeQuality.fileAnalysis.largestFiles && analysisData.codeQuality.fileAnalysis.largestFiles.length > 0 && (
+                        <div>
+                          <h4 className="text-lg font-bold text-blue-400 mb-4 flex items-center gap-2">
+                            <FileText className="w-5 h-5" />
+                            Large Files Analysis (Avg: {Math.round(analysisData.codeQuality.fileAnalysis.averageFileSize)} lines)
+                          </h4>
+                          <div className="space-y-3">
+                            {analysisData.codeQuality.fileAnalysis.largestFiles.map((file: any, index: number) => (
+                              <div key={index} className="glass rounded-xl p-4">
+                                <div className="flex items-center justify-between mb-2">
+                                  <h5 className="font-bold text-blue-400">{file.path}</h5>
+                                  <span className="text-blue-400 font-bold">{file.lines} lines</span>
+                                </div>
+                                <div className="p-3 bg-blue-500/10 rounded border border-blue-500/20">
+                                  <strong className="text-blue-400">Recommendation:</strong>
+                                  <p className="text-gray-300 text-sm mt-1">{file.recommendation}</p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Technical Debt Summary */}
+                      <div className="p-6 bg-gradient-to-r from-red-500/10 to-orange-500/10 rounded-xl border border-red-500/20">
+                        <h4 className="text-lg font-bold text-red-400 mb-4 flex items-center gap-2">
+                          <Wrench className="w-5 h-5" />
+                          Technical Debt Analysis
+                        </h4>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div>
+                            <div className="text-3xl font-bold text-red-400 mb-2">{analysisData.codeQuality.technicalDebt.hours} hours</div>
+                            <div className="text-gray-400">Estimated fix time</div>
+                          </div>
+                          <div>
+                            <div className="text-3xl font-bold text-green-400 mb-2">{analysisData.codeQuality.technicalDebt.cost}</div>
+                            <div className="text-gray-400">Estimated cost savings</div>
+                          </div>
+                        </div>
+                        <div className="mt-4">
+                          <div className="text-sm text-gray-300">
+                            <strong>Maintainability Index:</strong> {analysisData.codeQuality.maintainabilityIndex}/100
+                          </div>
+                          <div className="w-full bg-gray-800 rounded-full h-2 mt-2">
+                            <div 
+                              className={`h-2 rounded-full ${
+                                analysisData.codeQuality.maintainabilityIndex >= 80 ? 'bg-green-400' :
+                                analysisData.codeQuality.maintainabilityIndex >= 60 ? 'bg-yellow-400' :
+                                analysisData.codeQuality.maintainabilityIndex >= 40 ? 'bg-orange-400' : 'bg-red-400'
+                              }`}
+                              style={{ width: `${analysisData.codeQuality.maintainabilityIndex}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Code Quality Recommendations */}
+                      {analysisData.codeQuality.recommendations && analysisData.codeQuality.recommendations.length > 0 && (
+                        <div>
+                          <h4 className="text-lg font-bold text-green-400 mb-4">Actionable Recommendations</h4>
+                          <div className="space-y-3">
+                            {analysisData.codeQuality.recommendations.map((rec: string, index: number) => (
+                              <div key={index} className="flex items-start gap-3 p-3 glass rounded-xl">
+                                <CheckCircle className="w-4 h-4 text-green-400 flex-shrink-0 mt-0.5" />
+                                <span className="text-gray-300 font-medium">{rec}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Time Estimate */}
+                      {analysisData.codeQuality.timeEstimate && (
+                        <div className="p-4 bg-blue-500/10 rounded-xl border border-blue-500/20">
+                          <div className="flex items-center gap-2 mb-2">
+                            <Clock className="w-4 h-4 text-blue-400" />
+                            <strong className="text-blue-400">Estimated Refactoring Time:</strong>
+                          </div>
+                          <p className="text-gray-300">{analysisData.codeQuality.timeEstimate}</p>
+                        </div>
+                      )}
+
+                      {/* No issues found */}
+                      {analysisData.codeQuality.eslint.errors === 0 && analysisData.codeQuality.eslint.warnings === 0 && (
+                        <div className="text-center py-8">
+                          <CheckCircle className="w-16 h-16 text-green-400 mx-auto mb-4" />
+                          <h4 className="text-lg font-bold text-green-400 mb-2">Excellent Code Quality!</h4>
+                          <p className="text-gray-400">
+                            No ESLint errors or warnings found. Your code follows best practices.
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </motion.div>
                 )}
@@ -854,7 +1076,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                     </h4>
                     <div className="space-y-2">
                       {analysisData.actionPlan.immediate.map((action: string, index: number) => (
-                        <div key={index} className="p-3 bg-red-500/10 rounded-lg border border-red-500/20">
+                        <div key={index}className="p-3 bg-red-500/10 rounded-lg border border-red-500/20">
                           <p className="text-gray-300 text-sm">{action}</p>
                         </div>
                       ))}
