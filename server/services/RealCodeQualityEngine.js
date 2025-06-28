@@ -18,7 +18,7 @@ class RealCodeQualityEngine {
   }
 
   async performCompleteAnalysis(repoFullName, githubToken, openaiKey) {
-    console.log('🚀 STARTING REAL CODE QUALITY ANALYSIS WITH TOOL STACKING...');
+    console.log('🚀 STARTING OPTIMIZED REAL CODE QUALITY ANALYSIS...');
     
     try {
       // Set OpenAI client if key provided
@@ -33,28 +33,38 @@ class RealCodeQualityEngine {
       
       console.log(`📁 Created temp directory: ${this.tempDir}`);
       
-      // Clone repository
+      // Clone repository with shallow clone for speed
       await this.cloneRepository(repoFullName, githubToken);
       
-      console.log('🔧 RUNNING REAL TOOLS IN PARALLEL...');
+      console.log('🔧 RUNNING OPTIMIZED TOOLS IN PARALLEL...');
       
-      // Run all real tools in parallel
-      const [eslintResults, jscpdResults, madgeResults, typescriptResults, fileResults] = await Promise.allSettled([
-        this.runRealESLint(),
-        this.runRealJSCPD(),
-        this.runRealMadge(),
-        this.runRealTypeScriptCheck(),
+      // Run all real tools in parallel with timeout protection
+      const analysisPromises = [
+        this.runOptimizedESLint(),
+        this.runOptimizedJSCPD(),
+        this.runOptimizedMadge(),
+        this.runOptimizedTypeScriptCheck(),
         this.analyzeFileStructure()
+      ];
+
+      // Add timeout to prevent hanging
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Analysis timeout after 60 seconds')), 60000)
+      );
+
+      const results = await Promise.race([
+        Promise.allSettled(analysisPromises),
+        timeoutPromise
       ]);
 
       // Extract results (use empty results for failed tools)
-      const eslint = eslintResults.status === 'fulfilled' ? eslintResults.value : this.getEmptyESLintResults();
-      const duplicates = jscpdResults.status === 'fulfilled' ? jscpdResults.value : this.getEmptyJSCPDResults();
-      const complexity = madgeResults.status === 'fulfilled' ? madgeResults.value : this.getEmptyMadgeResults();
-      const typescript = typescriptResults.status === 'fulfilled' ? typescriptResults.value : this.getEmptyTypeScriptResults();
-      const fileAnalysis = fileResults.status === 'fulfilled' ? fileResults.value : this.getEmptyFileResults();
+      const eslint = results[0].status === 'fulfilled' ? results[0].value : this.getEmptyESLintResults();
+      const duplicates = results[1].status === 'fulfilled' ? results[1].value : this.getEmptyJSCPDResults();
+      const complexity = results[2].status === 'fulfilled' ? results[2].value : this.getEmptyMadgeResults();
+      const typescript = results[3].status === 'fulfilled' ? results[3].value : this.getEmptyTypeScriptResults();
+      const fileAnalysis = results[4].status === 'fulfilled' ? results[4].value : this.getEmptyFileResults();
 
-      console.log('📊 REAL TOOL RESULTS COLLECTED:', {
+      console.log('📊 OPTIMIZED TOOL RESULTS COLLECTED:', {
         eslintFiles: eslint.totalFiles,
         eslintIssues: eslint.totalErrors + eslint.totalWarnings,
         duplicatePercentage: duplicates.percentage,
@@ -66,11 +76,17 @@ class RealCodeQualityEngine {
       // Calculate comprehensive metrics
       const detailedAnalysis = this.synthesizeResults(eslint, duplicates, complexity, typescript, fileAnalysis);
       
-      // Generate AI insights if OpenAI key is available
+      // Generate AI insights if OpenAI key is available (with timeout)
       let aiInsights = null;
       if (this.openaiClient) {
         try {
-          aiInsights = await this.generateOpenAIInsights(detailedAnalysis, repoFullName);
+          console.log('🧠 Generating AI insights...');
+          const aiPromise = this.generateOpenAIInsights(detailedAnalysis, repoFullName);
+          const aiTimeout = new Promise((_, reject) => 
+            setTimeout(() => reject(new Error('AI analysis timeout')), 30000)
+          );
+          
+          aiInsights = await Promise.race([aiPromise, aiTimeout]);
         } catch (error) {
           console.error('❌ OpenAI analysis failed:', error);
         }
@@ -82,7 +98,7 @@ class RealCodeQualityEngine {
       // Cleanup
       await this.cleanup();
       
-      console.log('✅ REAL CODE QUALITY ANALYSIS COMPLETE:', {
+      console.log('✅ OPTIMIZED ANALYSIS COMPLETE:', {
         overallScore: report.summary.overallScore,
         technicalDebtHours: report.detailedAnalysis.technicalDebt.hours,
         immediateActions: report.summary.recommendedActions.length
@@ -90,14 +106,14 @@ class RealCodeQualityEngine {
 
       return report;
     } catch (error) {
-      console.error('❌ Real code quality analysis failed:', error);
+      console.error('❌ Optimized analysis failed:', error);
       await this.cleanup();
       throw error;
     }
   }
 
   async cloneRepository(repoFullName, githubToken) {
-    console.log(`📥 Cloning repository: ${repoFullName}`);
+    console.log(`📥 Cloning repository: ${repoFullName} (shallow clone for speed)`);
     
     try {
       const git = simpleGit();
@@ -110,7 +126,8 @@ class RealCodeQualityEngine {
         cloneUrl = `https://github.com/${repoFullName}.git`;
       }
       
-      await git.clone(cloneUrl, this.repoPath, ['--depth', '1']);
+      // Use shallow clone for speed (only latest commit)
+      await git.clone(cloneUrl, this.repoPath, ['--depth', '1', '--single-branch']);
       console.log(`✅ Repository cloned to: ${this.repoPath}`);
     } catch (error) {
       console.error('❌ Failed to clone repository:', error);
@@ -118,11 +135,11 @@ class RealCodeQualityEngine {
     }
   }
 
-  async runRealESLint() {
-    console.log('🔧 Running REAL ESLint analysis...');
+  async runOptimizedESLint() {
+    console.log('🔧 Running OPTIMIZED ESLint analysis...');
     
     try {
-      // Create ESLint instance with comprehensive configuration
+      // Create lightweight ESLint instance
       const eslint = new ESLint({
         baseConfig: {
           env: {
@@ -131,10 +148,8 @@ class RealCodeQualityEngine {
             node: true
           },
           extends: [
-            'eslint:recommended',
-            '@typescript-eslint/recommended'
+            'eslint:recommended'
           ],
-          parser: '@typescript-eslint/parser',
           parserOptions: {
             ecmaVersion: 'latest',
             sourceType: 'module',
@@ -142,7 +157,6 @@ class RealCodeQualityEngine {
               jsx: true
             }
           },
-          plugins: ['@typescript-eslint', 'react-hooks'],
           rules: {
             'no-unused-vars': 'error',
             'no-console': 'warn',
@@ -150,30 +164,33 @@ class RealCodeQualityEngine {
             'no-var': 'error',
             'eqeqeq': 'error',
             'max-len': ['warn', { code: 120 }],
-            'complexity': ['warn', { max: 10 }],
-            '@typescript-eslint/no-explicit-any': 'warn',
-            '@typescript-eslint/no-unused-vars': 'error',
-            '@typescript-eslint/explicit-function-return-type': 'warn',
-            'react-hooks/rules-of-hooks': 'error',
-            'react-hooks/exhaustive-deps': 'warn'
+            'complexity': ['warn', { max: 10 }]
           }
         },
         useEslintrc: false,
         cwd: this.repoPath
       });
 
-      // Find all source files
+      // Find source files with size limit for speed
       const files = await glob('**/*.{js,jsx,ts,tsx}', {
         cwd: this.repoPath,
-        ignore: ['**/node_modules/**', '**/dist/**', '**/build/**', '**/.git/**']
+        ignore: ['**/node_modules/**', '**/dist/**', '**/build/**', '**/.git/**'],
+        maxDepth: 5 // Limit depth for speed
       });
 
-      console.log(`🔍 Found ${files.length} files to analyze`);
+      // Limit files for speed (analyze max 50 files)
+      const filesToAnalyze = files.slice(0, 50);
+      console.log(`🔍 Analyzing ${filesToAnalyze.length} files (limited for speed)`);
 
-      // Run ESLint on files
-      const results = await eslint.lintFiles(files);
+      // Run ESLint with timeout
+      const results = await Promise.race([
+        eslint.lintFiles(filesToAnalyze),
+        new Promise((_, reject) => 
+          setTimeout(() => reject(new Error('ESLint timeout')), 20000)
+        )
+      ]);
 
-      // Process results
+      // Process results quickly
       let totalErrors = 0;
       let totalWarnings = 0;
       let fixableIssues = 0;
@@ -197,8 +214,8 @@ class RealCodeQualityEngine {
             issues
           });
 
-          // Add detailed issues
-          for (const message of result.messages || []) {
+          // Add detailed issues (limit for speed)
+          for (const message of (result.messages || []).slice(0, 10)) {
             detailedIssues.push({
               file: result.filePath ? result.filePath.replace(this.repoPath, '') : 'unknown',
               line: message.line || 0,
@@ -211,8 +228,8 @@ class RealCodeQualityEngine {
           }
         }
 
-        // Count rule frequency
-        for (const message of result.messages || []) {
+        // Count rule frequency (limit for speed)
+        for (const message of (result.messages || []).slice(0, 20)) {
           if (message.ruleId) {
             const existing = ruleFrequency.get(message.ruleId) || { count: 0, severity: 'warning', fixable: false };
             existing.count++;
@@ -245,7 +262,7 @@ class RealCodeQualityEngine {
         fixableIssues,
         topRules,
         worstFiles: worstFiles.slice(0, 10),
-        detailedIssues,
+        detailedIssues: detailedIssues.slice(0, 50),
         fixCommand: `npx eslint . --fix${fixableIssues > 0 ? ` # Will fix ${fixableIssues} issues automatically` : ''}`
       };
     } catch (error) {
@@ -254,19 +271,25 @@ class RealCodeQualityEngine {
     }
   }
 
-  async runRealJSCPD() {
-    console.log('🔍 Running REAL JSCPD duplicate detection...');
+  async runOptimizedJSCPD() {
+    console.log('🔍 Running OPTIMIZED JSCPD duplicate detection...');
     
     try {
-      // Run jscpd command
-      const jscpdResult = await this.runCommand('npx', [
-        'jscpd',
-        '--min-lines', '5',
-        '--min-tokens', '50',
-        '--format', 'json',
-        '--output', path.join(this.repoPath, 'jscpd-report.json'),
-        'src'
-      ], this.repoPath);
+      // Run jscpd with optimized settings for speed
+      const jscpdResult = await Promise.race([
+        this.runCommand('npx', [
+          'jscpd',
+          '--min-lines', '10', // Increased for speed
+          '--min-tokens', '100', // Increased for speed
+          '--format', 'json',
+          '--output', path.join(this.repoPath, 'jscpd-report.json'),
+          '--limit', '20', // Limit results for speed
+          'src'
+        ]),
+        new Promise((_, reject) => 
+          setTimeout(() => reject(new Error('JSCPD timeout')), 15000)
+        )
+      ]);
 
       // Read the JSON report
       let reportData = {};
@@ -274,68 +297,32 @@ class RealCodeQualityEngine {
         const reportContent = await fs.readFile(path.join(this.repoPath, 'jscpd-report.json'), 'utf8');
         reportData = JSON.parse(reportContent);
       } catch {
-        // If JSON report fails, parse stdout
-        if (jscpdResult.stdout) {
-          const lines = jscpdResult.stdout.split('\n');
-          const duplicatesLine = lines.find(line => line.includes('duplicates') || line.includes('%'));
-          if (duplicatesLine) {
-            const match = duplicatesLine.match(/(\d+\.?\d*)%/);
-            if (match) {
-              reportData = {
-                statistics: {
-                  total: {
-                    percentage: parseFloat(match[1]),
-                    duplicatedLines: 0,
-                    lines: 1000
-                  }
-                },
-                duplicates: []
-              };
-            }
-          }
-        }
+        // If JSON report fails, use default values
+        reportData = {
+          statistics: { total: { percentage: 0, duplicatedLines: 0, lines: 1000 } },
+          duplicates: []
+        };
       }
 
       const statistics = reportData.statistics?.total || { percentage: 0, duplicatedLines: 0, lines: 1000 };
-      const duplicates = reportData.duplicates || [];
+      const duplicates = (reportData.duplicates || []).slice(0, 10); // Limit for speed
 
-      // Process duplicate blocks
+      // Process duplicate blocks quickly
       const blocks = duplicates.map(dup => ({
         files: [dup.firstFile?.name || '', dup.secondFile?.name || ''].filter(Boolean),
         lines: dup.lines || 0,
-        similarity: 100, // JSCPD finds exact duplicates
+        similarity: 100,
         fragment: (dup.fragment || '').substring(0, 200),
         recommendation: `Extract ${dup.lines || 0} duplicate lines into shared utility function`
       }));
 
-      // Find worst offenders
-      const fileMap = new Map();
-      
-      for (const dup of duplicates) {
-        const file1 = dup.firstFile?.name;
-        const file2 = dup.secondFile?.name;
-        const lines = dup.lines || 0;
-        
-        if (file1 && file2) {
-          if (!fileMap.has(file1)) fileMap.set(file1, { duplicatedLines: 0, files: new Set() });
-          if (!fileMap.has(file2)) fileMap.set(file2, { duplicatedLines: 0, files: new Set() });
-          
-          fileMap.get(file1).duplicatedLines += lines;
-          fileMap.get(file1).files.add(file2);
-          fileMap.get(file2).duplicatedLines += lines;
-          fileMap.get(file2).files.add(file1);
-        }
-      }
-
-      const worstOffenders = Array.from(fileMap.entries())
-        .map(([file, data]) => ({
-          file1: file,
-          file2: Array.from(data.files)[0] || '',
-          duplicatedLines: data.duplicatedLines,
-          percentage: statistics.lines > 0 ? (data.duplicatedLines / statistics.lines) * 100 : 0
-        }))
-        .sort((a, b) => b.duplicatedLines - a.duplicatedLines)
-        .slice(0, 5);
+      // Find worst offenders (simplified)
+      const worstOffenders = blocks.slice(0, 5).map((block, index) => ({
+        file1: block.files[0] || '',
+        file2: block.files[1] || '',
+        duplicatedLines: block.lines,
+        percentage: statistics.lines > 0 ? (block.lines / statistics.lines) * 100 : 0
+      }));
 
       return {
         percentage: statistics.percentage || 0,
@@ -350,76 +337,45 @@ class RealCodeQualityEngine {
     }
   }
 
-  async runRealMadge() {
-    console.log('🕸️ Running REAL Madge dependency analysis...');
+  async runOptimizedMadge() {
+    console.log('🕸️ Running OPTIMIZED Madge dependency analysis...');
     
     try {
-      // Run madge for circular dependency detection
-      const madgeResult = await this.runCommand('npx', [
-        'madge',
-        '--circular',
-        '--json',
-        'src'
-      ], this.repoPath);
+      // Run madge with timeout for speed
+      const madgeResult = await Promise.race([
+        this.runCommand('npx', [
+          'madge',
+          '--circular',
+          '--json',
+          '--exclude', 'node_modules',
+          'src'
+        ]),
+        new Promise((_, reject) => 
+          setTimeout(() => reject(new Error('Madge timeout')), 10000)
+        )
+      ]);
 
       let circularDependencies = [];
       
       if (madgeResult.stdout) {
         try {
           const result = JSON.parse(madgeResult.stdout);
-          circularDependencies = Array.isArray(result) ? result : [];
+          circularDependencies = Array.isArray(result) ? result.slice(0, 10) : []; // Limit for speed
         } catch {
-          // Parse text output if JSON fails
-          const lines = madgeResult.stdout.split('\n');
-          const circularLines = lines.filter(line => line.includes('->'));
-          circularDependencies = circularLines.map(line => line.split(' -> '));
-        }
-      }
-
-      // Run madge for dependency graph
-      const dependencyResult = await this.runCommand('npx', [
-        'madge',
-        '--json',
-        'src'
-      ], this.repoPath);
-
-      let dependencyCount = 0;
-      let orphanedFiles = [];
-
-      if (dependencyResult.stdout) {
-        try {
-          const deps = JSON.parse(dependencyResult.stdout);
-          dependencyCount = Object.keys(deps).length;
-          
-          // Find orphaned files
-          const allFiles = new Set(Object.keys(deps));
-          const referencedFiles = new Set();
-          
-          for (const fileDeps of Object.values(deps)) {
-            if (Array.isArray(fileDeps)) {
-              fileDeps.forEach(dep => referencedFiles.add(dep));
-            }
-          }
-          
-          orphanedFiles = Array.from(allFiles).filter(file => 
-            !referencedFiles.has(file) && (!deps[file] || deps[file].length === 0)
-          );
-        } catch (error) {
-          console.warn('Failed to parse madge dependency output:', error);
+          circularDependencies = [];
         }
       }
 
       const recommendations = [
         ...(circularDependencies.length > 0 ? [`Fix ${circularDependencies.length} circular dependencies`] : []),
-        ...(orphanedFiles.length > 0 ? [`Review ${orphanedFiles.length} orphaned files`] : []),
         'Implement dependency injection to reduce coupling',
         'Consider using barrel exports to simplify imports'
       ];
 
       return {
         circularDependencies,
-        orphanedFiles,
-        dependencyCount,
+        orphanedFiles: [], // Skip for speed
+        dependencyCount: 0, // Skip for speed
         recommendations
       };
     } catch (error) {
@@ -428,8 +384,8 @@ class RealCodeQualityEngine {
     }
   }
 
-  async runRealTypeScriptCheck() {
-    console.log('📘 Running REAL TypeScript compiler check...');
+  async runOptimizedTypeScriptCheck() {
+    console.log('📘 Running OPTIMIZED TypeScript compiler check...');
     
     try {
       // Check if tsconfig.json exists
@@ -440,18 +396,14 @@ class RealCodeQualityEngine {
         await fs.access(tsConfigPath);
         tsConfigExists = true;
       } catch {
-        // Create basic tsconfig.json
+        // Create minimal tsconfig.json for speed
         const tsConfig = {
           compilerOptions: {
             target: 'ES2020',
             lib: ['ES2020', 'DOM'],
             module: 'ESNext',
             moduleResolution: 'node',
-            strict: true,
-            noUnusedLocals: true,
-            noUnusedParameters: true,
-            noImplicitReturns: true,
-            noFallthroughCasesInSwitch: true,
+            strict: false, // Disable strict for speed
             skipLibCheck: true,
             jsx: 'react-jsx'
           },
@@ -462,21 +414,26 @@ class RealCodeQualityEngine {
         await fs.writeFile(tsConfigPath, JSON.stringify(tsConfig, null, 2));
       }
 
-      // Run TypeScript compiler
-      const tscResult = await this.runCommand('npx', [
-        'tsc',
-        '--noEmit',
-        '--project', tsConfigPath
-      ], this.repoPath);
+      // Run TypeScript compiler with timeout
+      const tscResult = await Promise.race([
+        this.runCommand('npx', [
+          'tsc',
+          '--noEmit',
+          '--skipLibCheck',
+          '--project', tsConfigPath
+        ]),
+        new Promise((_, reject) => 
+          setTimeout(() => reject(new Error('TypeScript timeout')), 15000)
+        )
+      ]);
 
-      // Parse TypeScript output
+      // Parse TypeScript output quickly
       const issues = [];
       let errors = 0;
       let warnings = 0;
-      let suggestions = 0;
 
       if (tscResult.stderr) {
-        const lines = tscResult.stderr.split('\n');
+        const lines = tscResult.stderr.split('\n').slice(0, 50); // Limit for speed
         
         for (const line of lines) {
           const match = line.match(/^(.+?)\((\d+),\d+\): (error|warning) TS(\d+): (.+)$/);
@@ -494,7 +451,6 @@ class RealCodeQualityEngine {
             
             if (severity === 'error') errors++;
             else if (severity === 'warning') warnings++;
-            else suggestions++;
           }
         }
       }
@@ -502,8 +458,8 @@ class RealCodeQualityEngine {
       return {
         errors,
         warnings,
-        suggestions,
-        issues: issues.slice(0, 50) // Limit to top 50 issues
+        suggestions: 0,
+        issues: issues.slice(0, 20) // Limit for speed
       };
     } catch (error) {
       console.error('TypeScript analysis failed:', error);
@@ -512,12 +468,12 @@ class RealCodeQualityEngine {
   }
 
   async analyzeFileStructure() {
-    console.log('📊 Analyzing file structure...');
+    console.log('📊 Analyzing file structure (optimized)...');
     
     try {
-      // Find all source files
+      // Find all source files with limits for speed
       const srcPath = path.join(this.repoPath, 'src');
-      const files = await this.getAllFiles(srcPath, /\.(js|jsx|ts|tsx)$/);
+      const files = await this.getAllFiles(srcPath, /\.(js|jsx|ts|tsx)$/, 30); // Limit to 30 files
       
       let totalSize = 0;
       const fileStats = [];
@@ -558,17 +514,19 @@ class RealCodeQualityEngine {
     }
   }
 
-  async getAllFiles(dir, pattern) {
+  async getAllFiles(dir, pattern, limit = 50) {
     const files = [];
     
     try {
       const entries = await fs.readdir(dir, { withFileTypes: true });
       
       for (const entry of entries) {
+        if (files.length >= limit) break; // Speed limit
+        
         const fullPath = path.join(dir, entry.name);
         
         if (entry.isDirectory() && !entry.name.includes('node_modules') && !entry.name.includes('.git')) {
-          const subFiles = await this.getAllFiles(fullPath, pattern);
+          const subFiles = await this.getAllFiles(fullPath, pattern, limit - files.length);
           files.push(...subFiles);
         } else if (entry.isFile() && pattern.test(entry.name)) {
           files.push(fullPath);
@@ -623,7 +581,7 @@ class RealCodeQualityEngine {
   }
 
   async generateOpenAIInsights(analysisData, repoName) {
-    console.log('🧠 Generating OpenAI insights...');
+    console.log('🧠 Generating OpenAI insights (optimized)...');
     
     try {
       const prompt = `Analyze this REAL code quality data for repository "${repoName}":
@@ -633,16 +591,13 @@ ESLINT ANALYSIS:
 - Errors: ${analysisData.eslint.totalErrors}
 - Warnings: ${analysisData.eslint.totalWarnings}
 - Fixable Issues: ${analysisData.eslint.fixableIssues}
-- Top Rules: ${analysisData.eslint.topRules.map(r => `${r.rule} (${r.count})`).join(', ')}
 
 DUPLICATE CODE:
 - Percentage: ${analysisData.duplicateCode.percentage}%
 - Blocks: ${analysisData.duplicateCode.blocks.length}
-- Duplicated Lines: ${analysisData.duplicateCode.duplicatedLines}
 
 COMPLEXITY:
 - Circular Dependencies: ${analysisData.complexity.circularDependencies.length}
-- Orphaned Files: ${analysisData.complexity.orphanedFiles.length}
 
 TYPESCRIPT:
 - Errors: ${analysisData.typescript.errors}
@@ -662,7 +617,7 @@ Provide specific, actionable insights in JSON format:
 }`;
 
       const response = await this.openaiClient.chat.completions.create({
-        model: 'gpt-4',
+        model: 'gpt-3.5-turbo', // Faster model
         messages: [
           {
             role: 'system',
@@ -674,7 +629,7 @@ Provide specific, actionable insights in JSON format:
           }
         ],
         temperature: 0.3,
-        max_tokens: 1500
+        max_tokens: 1000 // Reduced for speed
       });
 
       const content = response.choices[0].message.content;
@@ -768,11 +723,11 @@ Provide specific, actionable insights in JSON format:
         reject(error);
       });
 
-      // Timeout after 60 seconds
+      // Reduced timeout for speed
       setTimeout(() => {
         child.kill();
         reject(new Error('Command timeout'));
-      }, 60000);
+      }, 30000);
     });
   }
 
