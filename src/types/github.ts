@@ -53,3 +53,122 @@ export interface RepoStats {
   topLanguage: string;
   recentActivity: GitHubRepo[];
 }
+
+// Security-related types
+export interface SecurityAlert {
+  id: number;
+  state: 'open' | 'dismissed' | 'fixed';
+  dependency: {
+    package: {
+      name: string;
+      ecosystem: string;
+    };
+    manifest_path: string;
+    scope: string;
+  };
+  security_advisory: {
+    ghsa_id: string;
+    cve_id?: string;
+    summary: string;
+    description: string;
+    severity: 'low' | 'medium' | 'high' | 'critical';
+    published_at: string;
+    updated_at: string;
+  };
+  security_vulnerability: {
+    package: {
+      name: string;
+      ecosystem: string;
+    };
+    severity: 'low' | 'medium' | 'high' | 'critical';
+    vulnerable_version_range: string;
+    first_patched_version?: {
+      identifier: string;
+    };
+  };
+  url: string;
+  html_url: string;
+  created_at: string;
+  updated_at: string;
+  dismissed_at?: string;
+  dismissed_by?: any;
+  dismissed_reason?: string;
+  dismissed_comment?: string;
+  fixed_at?: string;
+}
+
+export interface DependencyNode {
+  package_name: string;
+  package_manager: string;
+  requirements: string;
+  dependencies: DependencyNode[];
+}
+
+export interface CodeScanningAlert {
+  number: number;
+  created_at: string;
+  updated_at: string;
+  url: string;
+  html_url: string;
+  state: 'open' | 'dismissed' | 'fixed';
+  fixed_at?: string;
+  dismissed_by?: any;
+  dismissed_at?: string;
+  dismissed_reason?: string;
+  dismissed_comment?: string;
+  rule: {
+    id: string;
+    name: string;
+    severity: 'note' | 'warning' | 'error';
+    security_severity_level?: 'low' | 'medium' | 'high' | 'critical';
+    description: string;
+    full_description?: string;
+    tags: string[];
+    help?: string;
+  };
+  tool: {
+    name: string;
+    guid?: string;
+    version?: string;
+  };
+  most_recent_instance: {
+    ref: string;
+    analysis_key: string;
+    environment: string;
+    category: string;
+    state: string;
+    commit_sha: string;
+    message: {
+      text: string;
+    };
+    location: {
+      path: string;
+      start_line: number;
+      end_line: number;
+      start_column: number;
+      end_column: number;
+    };
+    classifications: string[];
+  };
+}
+
+export interface SecurityData {
+  vulnerabilityAlerts: SecurityAlert[];
+  dependencyGraph: {
+    dependencies: DependencyNode[];
+    total_count: number;
+  };
+  codeScanningAlerts: CodeScanningAlert[];
+  securityAdvisories: any[];
+  summary: {
+    total_vulnerabilities: number;
+    critical_vulnerabilities: number;
+    high_vulnerabilities: number;
+    medium_vulnerabilities: number;
+    low_vulnerabilities: number;
+    total_code_scanning_alerts: number;
+    open_code_scanning_alerts: number;
+    dependency_count: number;
+    last_updated: string;
+  };
+}
