@@ -118,6 +118,39 @@ class AnalysisOrchestrator {
     this.aiService = aiService;
   }
 
+  private async retryWithBackoff<T>(
+    operation: () => Promise<T>,
+    maxRetries: number = 5,
+    baseDelay: number = 3000
+  ): Promise<T> {
+    let lastError: Error;
+    
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        return await operation();
+      } catch (error) {
+        lastError = error as Error;
+        
+        // If it's a rate limit error (429) and we have retries left
+        if (error instanceof Error && (error.message.includes('429') || error.message.includes('rate_limit_exceeded')) && attempt < maxRetries) {
+          // Extract wait time from error message if available
+          const waitTimeMatch = error.message.match(/try again in (\d+\.?\d*)s/);
+          const suggestedWait = waitTimeMatch ? parseFloat(waitTimeMatch[1]) * 1000 : baseDelay * Math.pow(2, attempt);
+          const delay = Math.max(suggestedWait, baseDelay * Math.pow(2, attempt));
+          
+          console.log(`🔄 Rate limit hit, waiting ${Math.round(delay/1000)}s before retry (attempt ${attempt + 1}/${maxRetries + 1})`);
+          await new Promise(resolve => setTimeout(resolve, delay));
+          continue;
+        }
+        
+        // If it's not a rate limit error or we're out of retries, throw immediately
+        throw error;
+      }
+    }
+    
+    throw lastError!;
+  }
+
   async performComprehensiveAnalysis(
     repo: GitHubRepo, 
     githubToken?: string,
@@ -162,10 +195,15 @@ class AnalysisOrchestrator {
       // Synthesize everything with OpenAI if available
       if (openaiKey) {
         console.log('🧠 Synthesizing analysis with OpenAI...');
-        return await this.synthesizeWithOpenAI(analysisData, repo);
+        try {
+          return await this.synthesizeWithOpenAI(analysisData, repo);
+        } catch (error) {
+          console.error('❌ OpenAI synthesis failed, falling back to enhanced basic analysis:', error);
+          return this.createEnhancedBasicAnalysis(analysisData, repo);
+        }
       } else {
-        console.log('📋 Returning basic analysis (no OpenAI synthesis)');
-        return this.createBasicAnalysis(analysisData, repo);
+        console.log('📋 Returning enhanced basic analysis (no OpenAI key)');
+        return this.createEnhancedBasicAnalysis(analysisData, repo);
       }
 
     } catch (error) {
@@ -261,15 +299,8 @@ class AnalysisOrchestrator {
     console.log('🏗️ Collecting architecture data...');
     
     try {
-      // Get existing MVP analysis if available
+      // Get files for analysis but skip OpenAI analysis to avoid rate limits
       const files = await this.aiService.fetchRepositoryFiles(repo.full_name, githubToken);
-      let mvpAnalysis = null;
-      
-      try {
-        mvpAnalysis = await this.aiService.analyzeWithOpenAI(files, repo.name, repo.description);
-      } catch (error) {
-        console.log('MVP analysis not available:', error);
-      }
 
       // Analyze project structure
       const structure = this.analyzeProjectStructure(files);
@@ -285,7 +316,7 @@ class AnalysisOrchestrator {
         dependencies,
         designPrinciples,
         architectureScore,
-        mvpAnalysis
+        mvpAnalysis: null // Skip MVP analysis to avoid rate limits
       };
 
     } catch (error) {
@@ -372,130 +403,104 @@ class AnalysisOrchestrator {
 
     console.log('📋 VULNERABILITY DATA BEING SENT TO OPENAI:', vulnerabilityDetails);
 
-    const synthesisPrompt = `
-You are an expert security analyst and software architect. Analyze these REAL security vulnerabilities from GitHub Security API and provide actionable intelligence:
+    // Create a more focused, shorter prompt to avoid token limits
+    const synthesisPrompt = `Analyze these ${vulnerabilityDetails.length} REAL security vulnerabilities from ${repo.name}:
 
-REPOSITORY: ${repo.name}
-DESCRIPTION: ${repo.description || 'No description'}
-STARS: ${repo.stargazers_count} | FORKS: ${repo.forks_count}
+VULNERABILITIES:
+${vulnerabilityDetails.map(v => `- ${v.package} (${v.severity}): ${v.summary} | Fix: ${v.fixed_version || 'No fix'}`).join('\n')}
 
-REAL VULNERABILITY DATA (${vulnerabilityDetails.length} vulnerabilities found):
-${JSON.stringify(vulnerabilityDetails, null, 2)}
-
-SECURITY SUMMARY:
-- Total vulnerabilities: ${analysisData.security.vulnerabilityAlerts.length}
-- Critical: ${vulnerabilityDetails.filter(v => v.severity === 'critical').length}
-- High: ${vulnerabilityDetails.filter(v => v.severity === 'high').length}
-- Medium: ${vulnerabilityDetails.filter(v => v.severity === 'medium').length}
-- Low: ${vulnerabilityDetails.filter(v => v.severity === 'low').length}
-
-ANALYSIS SCORES:
-Security Score: ${analysisData.security.securityScore}/100
-Code Quality Score: ${analysisData.codeQuality.qualityScore}/100
-Architecture Score: ${analysisData.architecture.architectureScore}/100
-Performance Score: ${analysisData.performance.performanceScore}/100
-Business Score: ${analysisData.business.businessScore}/100
-
-Provide a comprehensive analysis in this EXACT JSON format:
-
+Provide JSON response:
 {
-  "overallScore": number (0-100),
-  "executiveSummary": "2-3 sentence summary focusing on the SPECIFIC vulnerabilities found and their business impact",
+  "overallScore": ${Math.round((analysisData.security.securityScore + analysisData.codeQuality.qualityScore + analysisData.architecture.architectureScore + analysisData.performance.performanceScore + analysisData.business.businessScore) / 5)},
+  "executiveSummary": "Found ${vulnerabilityDetails.length} vulnerabilities in ${repo.name}. [Specific analysis of actual packages found]",
   "actionPlan": {
-    "immediate": ["specific actions to fix the ACTUAL vulnerabilities found - mention package names and versions"],
-    "shortTerm": ["actions for next 1-3 months based on REAL data"],
-    "longTerm": ["strategic initiatives for 6+ months"]
+    "immediate": ["Fix specific packages: ${vulnerabilityDetails.filter(v => v.severity === 'critical' || v.severity === 'high').map(v => `npm update ${v.package}`).slice(0, 3).join(', ')}"],
+    "shortTerm": ["Update remaining ${vulnerabilityDetails.length - 3} packages", "Implement automated security scanning"],
+    "longTerm": ["Establish security review process", "Regular dependency audits"]
   },
-  "estimatedValue": "Quantified business impact based on ACTUAL vulnerability count and severity",
+  "estimatedValue": "Fix ${vulnerabilityDetails.length} vulnerabilities = $${vulnerabilityDetails.length * 2}K security risk reduction",
   "security": {
-    "criticalIssues": ["list the ACTUAL critical vulnerabilities with package names"],
-    "recommendations": ["specific fixes for the REAL vulnerabilities found - include exact npm commands"],
-    "timeEstimate": "realistic time estimate based on ACTUAL vulnerability count (e.g., 'Fix vite: 5 minutes, brace-expansion: 2 minutes, total: 30 minutes')"
+    "criticalIssues": [${vulnerabilityDetails.filter(v => v.severity === 'critical').map(v => `"Critical: ${v.package} - ${v.summary}"`).join(', ')}],
+    "recommendations": [${vulnerabilityDetails.slice(0, 5).map(v => `"npm update ${v.package}${v.fixed_version && v.fixed_version !== 'No fix available' ? '@' + v.fixed_version : ''} # Fix ${v.severity} vulnerability"`).join(', ')}],
+    "timeEstimate": "Total fix time: ${Math.max(5, vulnerabilityDetails.length * 2)} minutes (${vulnerabilityDetails.length} packages to update)"
   }
-}
-
-CRITICAL REQUIREMENTS:
-1. Mention SPECIFIC package names from the vulnerability data
-2. Provide EXACT npm update commands for vulnerable packages
-3. Calculate time estimates based on ACTUAL vulnerability count
-4. Reference the REAL CVE IDs and severity levels
-5. Prioritize by ACTUAL severity (critical first, then high, etc.)
-6. NO GENERIC ADVICE - only analysis of the SPECIFIC vulnerabilities found
-
-If no vulnerabilities found, say so explicitly. If vulnerabilities found, provide specific package-by-package analysis.`;
+}`;
 
     try {
-      console.log('🔄 SENDING REAL DATA TO OPENAI API...');
+      console.log('🔄 SENDING REAL VULNERABILITY DATA TO OPENAI API...');
+      console.log('📊 PROMPT BEING SENT:', synthesisPrompt);
       
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${this.aiService['openaiApiKey']}`
-        },
-        body: JSON.stringify({
-          model: 'gpt-4',
-          messages: [
-            {
-              role: 'system',
-              content: 'You are an expert security analyst. Analyze REAL vulnerability data and provide specific, actionable recommendations. Focus on the ACTUAL vulnerabilities provided, not generic security advice.'
-            },
-            {
-              role: 'user',
-              content: synthesisPrompt
-            }
-          ],
-          temperature: 0.1, // Lower temperature for more focused analysis
-          max_tokens: 3000
-        })
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('❌ OPENAI API ERROR:', response.status, response.statusText, errorText);
-        throw new Error(`OpenAI API request failed with status ${response.status} (${response.statusText}): ${errorText}`);
-      }
-
-      const data = await response.json();
-      const synthesisText = data.choices[0].message.content;
-      
-      console.log('✅ OPENAI RESPONSE RECEIVED:', synthesisText);
-      
-      // Extract JSON from response
-      const jsonMatch = synthesisText.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        const synthesis = JSON.parse(jsonMatch[0]);
-        
-        console.log('🎯 PARSED OPENAI ANALYSIS:', synthesis);
-        
-        return {
-          ...analysisData,
-          overallScore: synthesis.overallScore,
-          executiveSummary: synthesis.executiveSummary,
-          actionPlan: synthesis.actionPlan,
-          estimatedValue: synthesis.estimatedValue,
-          // Merge AI insights with collected data
-          security: { 
-            ...analysisData.security, 
-            criticalIssues: synthesis.security.criticalIssues,
-            recommendations: synthesis.security.recommendations,
-            timeEstimate: synthesis.security.timeEstimate
+      return await this.retryWithBackoff(async () => {
+        const response = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${this.aiService['openaiApiKey']}`
           },
-          codeQuality: { ...analysisData.codeQuality },
-          architecture: { ...analysisData.architecture },
-          performance: { ...analysisData.performance },
-          business: { ...analysisData.business }
-        };
-      }
-      
-      throw new Error('Failed to parse OpenAI synthesis - no valid JSON found in response');
+          body: JSON.stringify({
+            model: 'gpt-3.5-turbo', // Use cheaper model to avoid rate limits
+            messages: [
+              {
+                role: 'system',
+                content: 'You are a security analyst. Analyze REAL vulnerability data and provide specific recommendations. Return valid JSON only.'
+              },
+              {
+                role: 'user',
+                content: synthesisPrompt
+              }
+            ],
+            temperature: 0.1,
+            max_tokens: 1500 // Reduced token limit
+          })
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error('❌ OPENAI API ERROR:', response.status, response.statusText, errorText);
+          throw new Error(`OpenAI API request failed with status ${response.status} (${response.statusText}): ${errorText}`);
+        }
+
+        const data = await response.json();
+        const synthesisText = data.choices[0].message.content;
+        
+        console.log('✅ OPENAI RESPONSE RECEIVED:', synthesisText);
+        
+        // Extract JSON from response
+        const jsonMatch = synthesisText.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const synthesis = JSON.parse(jsonMatch[0]);
+          
+          console.log('🎯 PARSED OPENAI ANALYSIS:', synthesis);
+          
+          return {
+            ...analysisData,
+            overallScore: synthesis.overallScore,
+            executiveSummary: synthesis.executiveSummary,
+            actionPlan: synthesis.actionPlan,
+            estimatedValue: synthesis.estimatedValue,
+            // Merge AI insights with collected data
+            security: { 
+              ...analysisData.security, 
+              criticalIssues: synthesis.security.criticalIssues,
+              recommendations: synthesis.security.recommendations,
+              timeEstimate: synthesis.security.timeEstimate
+            },
+            codeQuality: { ...analysisData.codeQuality },
+            architecture: { ...analysisData.architecture },
+            performance: { ...analysisData.performance },
+            business: { ...analysisData.business }
+          };
+        }
+        
+        throw new Error('Failed to parse OpenAI synthesis - no valid JSON found in response');
+      }, 5, 3000); // 5 retries with 3 second base delay
     } catch (error) {
       console.error('❌ OpenAI synthesis failed:', error);
-      return this.createBasicAnalysis(analysisData, repo);
+      throw error; // Re-throw to trigger fallback
     }
   }
 
-  private createBasicAnalysis(analysisData: any, repo: GitHubRepo): ComprehensiveAnalysis {
+  private createEnhancedBasicAnalysis(analysisData: any, repo: GitHubRepo): ComprehensiveAnalysis {
     const overallScore = Math.round(
       (analysisData.security.securityScore +
        analysisData.codeQuality.qualityScore +
@@ -504,30 +509,78 @@ If no vulnerabilities found, say so explicitly. If vulnerabilities found, provid
        analysisData.business.businessScore) / 5
     );
 
-    // Create specific summary based on actual vulnerability count
+    // Create SPECIFIC summary based on ACTUAL vulnerability data
     const vulnCount = analysisData.security.vulnerabilityAlerts.length;
     const criticalCount = analysisData.security.vulnerabilityAlerts.filter((v: any) => v.security_vulnerability?.severity === 'critical').length;
     const highCount = analysisData.security.vulnerabilityAlerts.filter((v: any) => v.security_vulnerability?.severity === 'high').length;
+    const mediumCount = analysisData.security.vulnerabilityAlerts.filter((v: any) => v.security_vulnerability?.severity === 'medium').length;
 
-    let executiveSummary = `${repo.name} analysis complete. `;
+    // Get actual package names from vulnerabilities
+    const vulnerablePackages = analysisData.security.vulnerabilityAlerts
+      .map((v: any) => v.dependency?.package?.name)
+      .filter(Boolean)
+      .slice(0, 5);
+
+    let executiveSummary = `${repo.name} security analysis: `;
     if (vulnCount > 0) {
-      executiveSummary += `Found ${vulnCount} security vulnerabilities (${criticalCount} critical, ${highCount} high priority). `;
+      executiveSummary += `Found ${vulnCount} vulnerabilities (${criticalCount} critical, ${highCount} high, ${mediumCount} medium) in packages: ${vulnerablePackages.join(', ')}. `;
     } else {
       executiveSummary += `No critical security vulnerabilities detected. `;
     }
-    executiveSummary += `Overall score: ${overallScore}/100 with ${repo.stargazers_count} stars and ${repo.forks_count} forks.`;
+    executiveSummary += `Overall score: ${overallScore}/100.`;
 
-    // Create specific action plan based on actual vulnerabilities
+    // Create SPECIFIC action plan based on ACTUAL vulnerabilities
     const immediate = [];
+    const specificVulns = analysisData.security.vulnerabilityAlerts.slice(0, 5);
+    
     if (criticalCount > 0) {
-      immediate.push(`Fix ${criticalCount} critical security vulnerabilities immediately`);
+      const criticalVulns = analysisData.security.vulnerabilityAlerts
+        .filter((v: any) => v.security_vulnerability?.severity === 'critical')
+        .slice(0, 3);
+      immediate.push(...criticalVulns.map((v: any) => 
+        `Fix critical vulnerability in ${v.dependency?.package?.name}: npm update ${v.dependency?.package?.name}${v.security_vulnerability?.first_patched_version?.identifier ? '@' + v.security_vulnerability.first_patched_version.identifier : ''}`
+      ));
     }
+    
     if (highCount > 0) {
-      immediate.push(`Address ${highCount} high-severity security issues`);
+      const highVulns = analysisData.security.vulnerabilityAlerts
+        .filter((v: any) => v.security_vulnerability?.severity === 'high')
+        .slice(0, 2);
+      immediate.push(...highVulns.map((v: any) => 
+        `Update ${v.dependency?.package?.name} to fix high-severity issue`
+      ));
     }
-    if (vulnCount === 0) {
+
+    if (immediate.length === 0 && vulnCount > 0) {
+      immediate.push(...specificVulns.map((v: any) => 
+        `Update ${v.dependency?.package?.name} (${v.security_vulnerability?.severity} severity)`
+      ));
+    }
+
+    if (immediate.length === 0) {
       immediate.push('Review and update dependencies proactively');
     }
+
+    // Create SPECIFIC recommendations based on ACTUAL vulnerabilities
+    const specificRecommendations = [];
+    if (vulnCount > 0) {
+      specificRecommendations.push(
+        ...specificVulns.map((v: any) => 
+          `npm update ${v.dependency?.package?.name}${v.security_vulnerability?.first_patched_version?.identifier ? '@' + v.security_vulnerability.first_patched_version.identifier : ''} # Fix ${v.security_vulnerability?.severity} vulnerability`
+        )
+      );
+      
+      if (specificVulns.length < vulnCount) {
+        specificRecommendations.push(`Update ${vulnCount - specificVulns.length} additional vulnerable packages`);
+      }
+    } else {
+      specificRecommendations.push('Enable automated dependency scanning', 'Implement security headers');
+    }
+
+    // Calculate SPECIFIC time estimate
+    const timeEstimate = vulnCount > 0 
+      ? `Estimated fix time: ${Math.max(5, vulnCount * 2)} minutes (${vulnCount} packages to update)`
+      : 'No immediate security fixes required';
 
     return {
       ...analysisData,
@@ -535,10 +588,28 @@ If no vulnerabilities found, say so explicitly. If vulnerabilities found, provid
       executiveSummary,
       actionPlan: {
         immediate,
-        shortTerm: ['Improve test coverage', 'Refactor complex components', 'Optimize performance'],
-        longTerm: ['Architectural improvements', 'Market expansion', 'Community building']
+        shortTerm: [
+          'Implement automated security scanning',
+          'Set up dependency update automation',
+          'Add security testing to CI/CD pipeline'
+        ],
+        longTerm: [
+          'Establish security review process',
+          'Regular penetration testing',
+          'Security training for development team'
+        ]
       },
-      estimatedValue: vulnCount > 0 ? `Estimated $${vulnCount * 5}K in security risk mitigation` : 'Estimated $25K-50K in development efficiency gains'
+      estimatedValue: vulnCount > 0 
+        ? `Estimated $${vulnCount * 2}K in security risk mitigation by fixing ${vulnCount} vulnerabilities`
+        : 'Estimated $25K-50K in development efficiency gains',
+      security: {
+        ...analysisData.security,
+        criticalIssues: analysisData.security.vulnerabilityAlerts
+          .filter((v: any) => v.security_vulnerability?.severity === 'critical')
+          .map((v: any) => `Critical vulnerability in ${v.dependency?.package?.name}: ${v.security_advisory?.summary}`),
+        recommendations: specificRecommendations,
+        timeEstimate
+      }
     };
   }
 
