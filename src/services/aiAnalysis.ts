@@ -25,6 +25,35 @@ class AIAnalysisService {
     this.openaiApiKey = key;
   }
 
+  private async retryWithBackoff<T>(
+    operation: () => Promise<T>,
+    maxRetries: number = 3,
+    baseDelay: number = 1000
+  ): Promise<T> {
+    let lastError: Error;
+    
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        return await operation();
+      } catch (error) {
+        lastError = error as Error;
+        
+        // If it's a rate limit error (429) and we have retries left
+        if (error instanceof Error && error.message.includes('429') && attempt < maxRetries) {
+          const delay = baseDelay * Math.pow(2, attempt);
+          console.log(`Rate limit hit, retrying in ${delay}ms (attempt ${attempt + 1}/${maxRetries + 1})`);
+          await new Promise(resolve => setTimeout(resolve, delay));
+          continue;
+        }
+        
+        // If it's not a rate limit error or we're out of retries, throw immediately
+        throw error;
+      }
+    }
+    
+    throw lastError!;
+  }
+
   async fetchRepositoryFiles(repoFullName: string, token?: string): Promise<FileContent[]> {
     try {
       // Get repository tree
@@ -136,43 +165,46 @@ Focus on:
 - Security concerns
 - Developer experience improvements`;
 
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${this.openaiApiKey}`
-        },
-        body: JSON.stringify({
-          model: 'gpt-4',
-          messages: [
-            {
-              role: 'system',
-              content: 'You are an expert software architect and code reviewer. Analyze repositories and provide honest, actionable insights about their current state vs intended purpose.'
-            },
-            {
-              role: 'user',
-              content: prompt
-            }
-          ],
-          temperature: 0.3,
-          max_tokens: 2000
-        })
-      });
+      return await this.retryWithBackoff(async () => {
+        const response = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${this.openaiApiKey}`
+          },
+          body: JSON.stringify({
+            model: 'gpt-4',
+            messages: [
+              {
+                role: 'system',
+                content: 'You are an expert software architect and code reviewer. Analyze repositories and provide honest, actionable insights about their current state vs intended purpose.'
+              },
+              {
+                role: 'user',
+                content: prompt
+              }
+            ],
+            temperature: 0.3,
+            max_tokens: 2000
+          })
+        });
 
-      if (!response.ok) {
-        throw new Error('OpenAI API request failed');
-      }
+        if (!response.ok) {
+          const errorText = await response.text();
+          throw new Error(`OpenAI API request failed with status ${response.status}: ${errorText}`);
+        }
 
-      const data = await response.json();
-      const content = data.choices[0].message.content;
-      
-      // Extract JSON from response
-      const jsonMatch = content.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        return JSON.parse(jsonMatch[0]);
-      }
-      
-      throw new Error('Failed to parse OpenAI response');
+        const data = await response.json();
+        const content = data.choices[0].message.content;
+        
+        // Extract JSON from response
+        const jsonMatch = content.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          return JSON.parse(jsonMatch[0]);
+        }
+        
+        throw new Error('Failed to parse OpenAI response');
+      }, 3, 2000); // 3 retries with 2 second base delay
     } catch (error) {
       console.error('OpenAI analysis failed:', error);
       throw error;
