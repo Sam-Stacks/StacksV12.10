@@ -84,7 +84,7 @@ interface MVPAnalysis {
   recommendations: string[];
 }
 
-const OverviewTab: React.FC<RepositoryAnalysisProps> = ({ 
+const IntelligenceTab: React.FC<RepositoryAnalysisProps> = ({ 
   repo, 
   user, 
   onBack, 
@@ -99,15 +99,14 @@ const OverviewTab: React.FC<RepositoryAnalysisProps> = ({
   useEffect(() => {
     loadRepositoryAnalysis();
     
-    // Automatically check for OpenAI API key and run analysis
+    // Check for OpenAI API key and run analysis automatically
     const envOpenAIKey = import.meta.env.VITE_OPENAI_API_KEY;
-    if (envOpenAIKey) {
+    if (envOpenAIKey && envOpenAIKey.trim()) {
       aiAnalysisService.setOpenAIKey(envOpenAIKey);
       performAIAnalysis(envOpenAIKey);
-    } else {
-      // Developer error - API key not configured
-      setAnalysisError('OpenAI API key not configured in environment variables');
     }
+    // Note: Removed the else block that was setting an error when no API key was found
+    // This allows the component to work without showing an error to the user
   }, [repo.full_name]);
 
   const loadRepositoryAnalysis = async () => {
@@ -579,8 +578,28 @@ const OverviewTab: React.FC<RepositoryAnalysisProps> = ({
           ) : analysisError ? (
             <>
               <AlertTriangle className="w-24 h-24 text-red-400 mx-auto mb-6" />
-              <h3 className="text-2xl font-bold text-white mb-4">Analysis Configuration Error</h3>
+              <h3 className="text-2xl font-bold text-white mb-4">Analysis Failed</h3>
               <p className="text-red-400 mb-6">{analysisError}</p>
+              <button
+                onClick={() => {
+                  const envOpenAIKey = import.meta.env.VITE_OPENAI_API_KEY;
+                  if (envOpenAIKey) {
+                    performAIAnalysis(envOpenAIKey);
+                  }
+                }}
+                className="px-6 py-3 bg-gradient-to-r from-blue-500 to-purple-500 rounded-xl font-bold text-white hover:scale-105 transition-transform glow-neon morph-button"
+              >
+                <RefreshCw className="w-5 h-5 inline mr-2" />
+                Retry Analysis
+              </button>
+            </>
+          ) : (
+            <>
+              <Brain className="w-24 h-24 text-gray-600 mx-auto mb-6" />
+              <h3 className="text-3xl font-bold text-white mb-4">Repository Intelligence</h3>
+              <p className="text-gray-400 text-lg mb-8">
+                AI analysis will start automatically when OpenAI API key is configured.
+              </p>
               <div className="bg-gray-800/50 p-4 rounded-xl">
                 <p className="text-gray-300 text-sm mb-2">
                   <strong>Developer Note:</strong> Add your OpenAI API key to environment variables:
@@ -590,20 +609,12 @@ const OverviewTab: React.FC<RepositoryAnalysisProps> = ({
                 </code>
               </div>
             </>
-          ) : (
-            <>
-              <Brain className="w-24 h-24 text-gray-600 mx-auto mb-6" />
-              <h3 className="text-3xl font-bold text-white mb-4">Repository Intelligence</h3>
-              <p className="text-gray-400 text-lg mb-8">
-                AI analysis is starting up...
-              </p>
-            </>
           )}
         </div>
       )}
 
-      {/* Traditional Stats (if MVP analysis is loaded) */}
-      {mvpAnalysis && (
+      {/* Traditional Stats (always show these) */}
+      {analysis && (
         <>
           {/* Quick Stats */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -729,4 +740,4 @@ const OverviewTab: React.FC<RepositoryAnalysisProps> = ({
   );
 };
 
-export default OverviewTab;
+export default IntelligenceTab;
