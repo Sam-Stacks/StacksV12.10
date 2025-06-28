@@ -109,11 +109,20 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
       }
       
       githubService.setToken(privateToken);
-      const repos = await githubService.getRepos(user.login, 'all');
+      
+      // Get the authenticated user's data to ensure we have the correct username
+      const authenticatedUser = await githubService.getUserFromToken(privateToken);
+      
+      // Fetch all repositories for the authenticated user
+      const repos = await githubService.getRepos(authenticatedUser.login, 'all');
       const privateOnly = repos.filter(repo => repo.private);
       
       setPrivateRepos(privateOnly);
       setShowPrivateInput(false);
+      
+      // Clear the search field to prevent email auto-population
+      setSearchTerm('');
+      
     } catch (error) {
       console.error('Failed to load private repos:', error);
       alert('Failed to load private repositories. Please check your token.');
@@ -126,6 +135,12 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
 
   const handleBackToRepos = () => {
     setSelectedRepo(null);
+  };
+
+  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    // Ensure we only set the search term from user input, not from any auto-population
+    const value = e.target.value;
+    setSearchTerm(value);
   };
 
   const filteredPublicRepos = publicRepos.filter(repo => {
@@ -275,7 +290,11 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
                 type="text"
                 placeholder="Search repositories..."
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={handleSearchChange}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck="false"
                 className="w-full pl-12 pr-4 py-3 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-blue-400 focus:outline-none font-medium"
               />
             </div>
@@ -396,6 +415,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
                       placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
                       value={privateToken}
                       onChange={(e) => setPrivateToken(e.target.value)}
+                      autoComplete="new-password"
                       className="w-full px-4 py-3 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-purple-400 focus:outline-none font-medium"
                     />
                     <div className="flex gap-3">
@@ -407,7 +427,10 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
                         Connect
                       </button>
                       <button
-                        onClick={() => setShowPrivateInput(false)}
+                        onClick={() => {
+                          setShowPrivateInput(false);
+                          setPrivateToken('');
+                        }}
                         className="px-4 py-3 glass rounded-xl text-gray-400 hover:text-white transition-colors magnetic"
                       >
                         Cancel
