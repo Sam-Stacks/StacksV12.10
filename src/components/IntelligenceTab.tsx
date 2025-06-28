@@ -99,14 +99,12 @@ const IntelligenceTab: React.FC<RepositoryAnalysisProps> = ({
   useEffect(() => {
     loadRepositoryAnalysis();
     
-    // Check for OpenAI API key and run analysis automatically
+    // Automatically run AI analysis if OpenAI key is available
     const envOpenAIKey = import.meta.env.VITE_OPENAI_API_KEY;
     if (envOpenAIKey && envOpenAIKey.trim()) {
       aiAnalysisService.setOpenAIKey(envOpenAIKey);
       performAIAnalysis(envOpenAIKey);
     }
-    // Note: Removed the else block that was setting an error when no API key was found
-    // This allows the component to work without showing an error to the user
   }, [repo.full_name]);
 
   const loadRepositoryAnalysis = async () => {

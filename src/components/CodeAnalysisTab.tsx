@@ -87,10 +87,14 @@ const CodeAnalysisTab: React.FC<CodeAnalysisTabProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [copiedItem, setCopiedItem] = useState<string | null>(null);
 
+  // Check for OpenAI API key from environment
+  const envOpenAIKey = import.meta.env.VITE_OPENAI_API_KEY;
+  const apiKey = openaiKey || envOpenAIKey;
+
   // Advanced AI Analysis using OpenAI with structured prompts
   const generateDeepAnalysis = async (): Promise<AIAnalysisData> => {
-    if (!openaiKey) {
-      throw new Error('OpenAI API key required for AI analysis');
+    if (!apiKey) {
+      throw new Error('OpenAI API key not configured in environment variables');
     }
 
     // Fetch repository files for deeper analysis
@@ -183,7 +187,7 @@ Be brutally honest but constructive. Provide value that developers can act on im
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${openaiKey}`,
+        'Authorization': `Bearer ${apiKey}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
@@ -377,22 +381,17 @@ Be brutally honest but constructive. Provide value that developers can act on im
   };
 
   useEffect(() => {
-    if (openaiKey && repository) {
+    if (apiKey && repository) {
       runAnalysis();
     }
-  }, [repository, openaiKey]);
+  }, [repository, apiKey]);
 
-  if (!openaiKey) {
+  if (!apiKey) {
     return (
       <div className="p-8 text-center">
-        <Brain className="w-16 h-16 mx-auto mb-4 text-purple-400" />
-        <h3 className="text-xl font-bold mb-2">AI Analysis Requires OpenAI API Key</h3>
-        <p className="text-gray-400 mb-4">
-          Add your OpenAI API key to environment variables to unlock deep AI insights
-        </p>
-        <code className="bg-gray-800/50 px-4 py-2 rounded text-sm">
-          VITE_OPENAI_API_KEY=sk-proj-your_key_here
-        </code>
+        <AlertTriangle className="w-16 h-16 mx-auto mb-4 text-red-400" />
+        <h3 className="text-xl font-bold mb-2 text-red-400">Analysis Configuration Error</h3>
+        <p className="text-gray-400">OpenAI API key not configured in environment variables</p>
       </div>
     );
   }
