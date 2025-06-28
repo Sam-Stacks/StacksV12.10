@@ -45,7 +45,9 @@ import {
   Award,
   AlertTriangle,
   XCircle,
-  Plus
+  Plus,
+  RefreshCw,
+  Building
 } from 'lucide-react';
 import { GitHubUser, GitHubRepo } from '../types/github';
 import { githubService } from '../services/github';
@@ -131,6 +133,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
         releases: []
       });
 
+      // Automatically start AI analysis
       await performAIAnalysis();
     } catch (error) {
       console.error('Failed to load repository analysis:', error);
