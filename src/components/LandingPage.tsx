@@ -15,23 +15,86 @@ const MolecularParticles: React.FC = () => {
     delay: number;
   }>>([]);
 
+  const [connections, setConnections] = useState<Array<{
+    id: number;
+    x: number;
+    y: number;
+    width: number;
+    rotation: number;
+    delay: number;
+  }>>([]);
+
+  const [formationPoints, setFormationPoints] = useState<Array<{
+    id: number;
+    x: number;
+    y: number;
+    delay: number;
+  }>>([]);
+
   useEffect(() => {
-    // Generate hundreds of particles for molecular stack formation
+    // 🧬 Generate 300 particles for epic molecular stack formation
     const newParticles = [];
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < 300; i++) {
       newParticles.push({
         id: i,
-        x: Math.random() * 100, // Random starting position
+        x: Math.random() * 100,
         y: Math.random() * 100,
         layer: (i % 4) + 1, // 4 different stack layers
-        delay: Math.random() * 20, // Staggered animation delays
+        delay: Math.random() * 25, // Staggered timing for organic feel
       });
     }
     setParticles(newParticles);
+
+    // 🔗 Generate molecular bonds/connections
+    const newConnections = [];
+    for (let i = 0; i < 80; i++) {
+      newConnections.push({
+        id: i,
+        x: Math.random() * 90 + 5, // Keep away from edges
+        y: Math.random() * 90 + 5,
+        width: Math.random() * 150 + 50, // Variable connection lengths
+        rotation: Math.random() * 360,
+        delay: Math.random() * 15,
+      });
+    }
+    setConnections(newConnections);
+
+    // 💫 Generate stack formation points where particles coalesce
+    const newFormationPoints = [];
+    const formationAreas = [
+      { x: 25, y: 25 }, { x: 75, y: 25 }, 
+      { x: 25, y: 75 }, { x: 75, y: 75 },
+      { x: 50, y: 50 }, { x: 30, y: 60 },
+      { x: 70, y: 40 }, { x: 60, y: 70 }
+    ];
+    
+    formationAreas.forEach((area, i) => {
+      newFormationPoints.push({
+        id: i,
+        x: area.x + (Math.random() - 0.5) * 10, // Slight randomization
+        y: area.y + (Math.random() - 0.5) * 10,
+        delay: i * 2,
+      });
+    });
+    setFormationPoints(newFormationPoints);
   }, []);
 
   return (
     <div className="molecular-particles">
+      {/* 💫 Stack Formation Points */}
+      {formationPoints.map((point) => (
+        <div
+          key={`formation-${point.id}`}
+          className="stack-formation-point"
+          style={{
+            left: `${point.x}%`,
+            top: `${point.y}%`,
+            animationDelay: `${point.delay}s`,
+          }}
+        />
+      ))}
+
+      {/* 🧬 Molecular Particles */}
       {particles.map((particle) => (
         <div
           key={particle.id}
@@ -44,17 +107,17 @@ const MolecularParticles: React.FC = () => {
         />
       ))}
       
-      {/* Connection lines that appear between particles */}
-      {[...Array(50)].map((_, i) => (
+      {/* 🔗 Molecular Bonds/Connections */}
+      {connections.map((connection) => (
         <div
-          key={`connection-${i}`}
+          key={`connection-${connection.id}`}
           className="particle-connection"
           style={{
-            left: `${Math.random() * 80 + 10}%`,
-            top: `${Math.random() * 80 + 10}%`,
-            width: `${Math.random() * 100 + 50}px`,
-            transform: `rotate(${Math.random() * 360}deg)`,
-            animationDelay: `${Math.random() * 8}s`,
+            left: `${connection.x}%`,
+            top: `${connection.y}%`,
+            width: `${connection.width}px`,
+            transform: `rotate(${connection.rotation}deg)`,
+            animationDelay: `${connection.delay}s`,
           }}
         />
       ))}
@@ -80,7 +143,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
       {/* RESTORED: Beautiful animated background */}
       <div className="animated-bg" />
       
-      {/* NEW: Molecular Stack Particles */}
+      {/* 🧬 MOLECULAR STACK PARTICLES - The Future is Here! */}
       <MolecularParticles />
 
       {/* Main content - NO mouse tracking, elements stay still */}
