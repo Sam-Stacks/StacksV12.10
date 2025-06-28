@@ -22,7 +22,12 @@ class GitHubService {
   }
 
   async getUser(username: string): Promise<GitHubUser> {
-    const response = await fetch(`${GITHUB_API_BASE}/users/${username}`, {
+    // If we have a token, get the authenticated user's info
+    const url = this.token 
+      ? `${GITHUB_API_BASE}/user`
+      : `${GITHUB_API_BASE}/users/${username}`;
+    
+    const response = await fetch(url, {
       headers: this.getHeaders(),
     });
     
@@ -34,9 +39,10 @@ class GitHubService {
   }
 
   async getRepos(username: string, type: 'public' | 'all' = 'public'): Promise<GitHubRepo[]> {
-    const url = type === 'public' 
-      ? `${GITHUB_API_BASE}/users/${username}/repos`
-      : `${GITHUB_API_BASE}/user/repos`;
+    // If we have a token and want all repos, use the authenticated endpoint
+    const url = (this.token && type === 'all')
+      ? `${GITHUB_API_BASE}/user/repos`
+      : `${GITHUB_API_BASE}/users/${username}/repos`;
     
     const params = new URLSearchParams({
       per_page: '100',
@@ -44,8 +50,11 @@ class GitHubService {
       direction: 'desc',
     });
 
-    if (type === 'public') {
+    // Only add type parameter for public repos on user endpoint
+    if (!this.token || type === 'public') {
       params.append('type', 'public');
+    } else if (this.token && type === 'all') {
+      params.append('type', 'all');
     }
 
     const response = await fetch(`${url}?${params}`, {
@@ -56,7 +65,14 @@ class GitHubService {
       throw new Error(`Failed to fetch repositories: ${response.statusText}`);
     }
     
-    return response.json();
+    const repos = await response.json();
+    
+    // If we requested all repos but got public endpoint, filter appropriately
+    if (type === 'public') {
+      return repos.filter((repo: GitHubRepo) => !repo.private);
+    }
+    
+    return repos;
   }
 
   async getLanguageStats(repos: GitHubRepo[]): Promise<LanguageStats> {
@@ -107,6 +123,21 @@ class GitHubService {
     } catch {
       return false;
     }
+  }
+
+  async getUserFromToken(token: string): Promise<GitHubUser> {
+    const response = await fetch(`${GITHUB_API_BASE}/user`, {
+      headers: {
+        'Accept': 'application/vnd.github.v3+json',
+        'Authorization': `token ${token}`,
+      },
+    });
+    
+    if (!response.ok) {
+      throw new Error(`Failed to fetch authenticated user: ${response.statusText}`);
+    }
+    
+    return response.json();
   }
 }
 

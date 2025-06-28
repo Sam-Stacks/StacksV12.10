@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Github, Zap, BarChart3, Lock, Sparkles, Star, Code, Cpu, Rocket } from 'lucide-react';
+import { Github, Zap, BarChart3, Lock, Sparkles, Star, Code, Cpu, Rocket, Key, User } from 'lucide-react';
 
 interface LandingPageProps {
-  onGitHubAuth: (username: string) => void;
+  onGitHubAuth: (username: string, token?: string) => void;
 }
 
 const MolecularParticles: React.FC = () => {
@@ -127,15 +127,63 @@ const MolecularParticles: React.FC = () => {
 
 const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
   const [isLoading, setIsLoading] = useState(false);
+  const [authMethod, setAuthMethod] = useState<'demo' | 'token' | 'username'>('demo');
+  const [githubToken, setGithubToken] = useState('');
+  const [username, setUsername] = useState('');
 
-  const handleGitHubOAuth = async () => {
+  const handleDemoAuth = async () => {
     setIsLoading(true);
-    
-    // Simulate OAuth flow
     setTimeout(() => {
       onGitHubAuth('octocat');
       setIsLoading(false);
     }, 2000);
+  };
+
+  const handleTokenAuth = async () => {
+    if (!githubToken.trim()) {
+      alert('Please enter your GitHub Personal Access Token');
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      // Validate token and get user info
+      const response = await fetch('https://api.github.com/user', {
+        headers: {
+          'Authorization': `token ${githubToken}`,
+          'Accept': 'application/vnd.github.v3+json',
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Invalid token or API error');
+      }
+
+      const userData = await response.json();
+      onGitHubAuth(userData.login, githubToken);
+    } catch (error) {
+      console.error('Token authentication failed:', error);
+      alert('Invalid GitHub token. Please check your Personal Access Token and try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleUsernameAuth = async () => {
+    if (!username.trim()) {
+      alert('Please enter a GitHub username');
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      onGitHubAuth(username.trim());
+    } catch (error) {
+      console.error('Username authentication failed:', error);
+      alert('Failed to fetch user data. Please check the username and try again.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -192,7 +240,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
             ))}
           </div>
 
-          {/* CTA section - STABLE, no movement away from cursor */}
+          {/* Authentication Options */}
           <div className="relative max-w-lg mx-auto">
             <div className="glass-ultra rounded-3xl p-10 glow-intense">
               <div className="space-y-8">
@@ -201,28 +249,134 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
                     Ready to transcend your code?
                   </h3>
                   <p className="text-gray-300 font-medium">
-                    Connect with GitHub and unlock the matrix of your development potential
+                    Choose your authentication method to unlock the matrix
                   </p>
                 </div>
-                
-                <button
-                  onClick={handleGitHubOAuth}
-                  disabled={isLoading}
-                  className="w-full py-6 px-8 rounded-2xl font-bold text-white bg-gradient-to-r from-gray-900 via-gray-800 to-gray-900 border border-gray-600 hover:border-gray-500 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-4 group morph-button relative overflow-hidden"
-                >
-                  {isLoading ? (
-                    <>
-                      <div className="liquid-loader" />
-                      <span className="text-xl font-bold">Connecting...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Github className="w-7 h-7" />
-                      <span className="text-xl font-bold">Sign in with GitHub</span>
-                      <div className="w-2 h-2 rounded-full bg-green-400" />
-                    </>
-                  )}
-                </button>
+
+                {/* Auth Method Selector */}
+                <div className="flex gap-2 p-1 glass rounded-2xl">
+                  {[
+                    { id: 'demo', label: 'Demo', icon: Star },
+                    { id: 'token', label: 'GitHub PAT', icon: Key },
+                    { id: 'username', label: 'Username', icon: User }
+                  ].map((method) => (
+                    <button
+                      key={method.id}
+                      onClick={() => setAuthMethod(method.id as any)}
+                      className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-sm transition-all duration-300 ${
+                        authMethod === method.id
+                          ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
+                          : 'text-gray-400 hover:text-white hover:bg-gray-800/30'
+                      }`}
+                    >
+                      <method.icon className="w-4 h-4" />
+                      {method.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Demo Authentication */}
+                {authMethod === 'demo' && (
+                  <div className="space-y-4">
+                    <button
+                      onClick={handleDemoAuth}
+                      disabled={isLoading}
+                      className="w-full py-6 px-8 rounded-2xl font-bold text-white bg-gradient-to-r from-gray-900 via-gray-800 to-gray-900 border border-gray-600 hover:border-gray-500 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-4 group morph-button relative overflow-hidden"
+                    >
+                      {isLoading ? (
+                        <>
+                          <div className="liquid-loader" />
+                          <span className="text-xl font-bold">Loading Demo...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Github className="w-7 h-7" />
+                          <span className="text-xl font-bold">Try Demo (Octocat)</span>
+                          <div className="w-2 h-2 rounded-full bg-green-400" />
+                        </>
+                      )}
+                    </button>
+                    <p className="text-gray-400 text-sm">
+                      Explore STACKS with GitHub's mascot profile
+                    </p>
+                  </div>
+                )}
+
+                {/* GitHub PAT Authentication */}
+                {authMethod === 'token' && (
+                  <div className="space-y-4">
+                    <div className="space-y-3">
+                      <input
+                        type="password"
+                        placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+                        value={githubToken}
+                        onChange={(e) => setGithubToken(e.target.value)}
+                        className="w-full px-4 py-4 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-blue-400 focus:outline-none font-medium"
+                      />
+                      <button
+                        onClick={handleTokenAuth}
+                        disabled={isLoading || !githubToken.trim()}
+                        className="w-full py-6 px-8 rounded-2xl font-bold text-white bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-4 morph-button"
+                      >
+                        {isLoading ? (
+                          <>
+                            <div className="liquid-loader" />
+                            <span className="text-xl font-bold">Authenticating...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Key className="w-6 h-6" />
+                            <span className="text-xl font-bold">Connect with PAT</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <div className="text-gray-400 text-sm space-y-2">
+                      <p className="font-medium">🔒 Your token enables:</p>
+                      <ul className="text-xs space-y-1 pl-4">
+                        <li>• Access to private repositories</li>
+                        <li>• Real-time commit analysis</li>
+                        <li>• Advanced developer metrics</li>
+                        <li>• Personalized recommendations</li>
+                      </ul>
+                    </div>
+                  </div>
+                )}
+
+                {/* Username Authentication */}
+                {authMethod === 'username' && (
+                  <div className="space-y-4">
+                    <div className="space-y-3">
+                      <input
+                        type="text"
+                        placeholder="Enter GitHub username"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                        className="w-full px-4 py-4 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-green-400 focus:outline-none font-medium"
+                      />
+                      <button
+                        onClick={handleUsernameAuth}
+                        disabled={isLoading || !username.trim()}
+                        className="w-full py-6 px-8 rounded-2xl font-bold text-white bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-4 morph-button"
+                      >
+                        {isLoading ? (
+                          <>
+                            <div className="liquid-loader" />
+                            <span className="text-xl font-bold">Loading Profile...</span>
+                          </>
+                        ) : (
+                          <>
+                            <User className="w-6 h-6" />
+                            <span className="text-xl font-bold">Analyze Profile</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <p className="text-gray-400 text-sm">
+                      Public repositories only (no private access)
+                    </p>
+                  </div>
+                )}
                 
                 <div className="text-center space-y-3">
                   <div className="flex items-center justify-center gap-2 text-sm text-gray-400">
