@@ -510,86 +510,49 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
               </span>
             </div>
             
-            {/* FIXED: Added scroll container with max height */}
-            <div className="max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
-              <div className={viewMode === 'grid' 
-                ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" 
-                : "space-y-4"
-              }>
-                <AnimatePresence>
-                  {filteredPublicRepos.map((repo, index) => (
-                    <motion.div
-                      key={repo.id}
-                      onClick={() => handleRepoSelect(repo)}
-                      className={`prismatic p-6 rounded-2xl hover:bg-blue-500/5 transition-all duration-300 magnetic cursor-pointer border hover:border-blue-400/30 group ${
-                        viewMode === 'list' ? 'flex items-center gap-6' : ''
-                      }`}
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -20 }}
-                      transition={{ duration: 0.4, delay: index * 0.05 }}
-                      layout
-                    >
-                      {viewMode === 'grid' ? (
-                        <>
-                          <div className="flex items-start justify-between mb-4">
-                            <div className="flex-1">
-                              <div className="flex items-center gap-3 mb-3">
-                                <h4 className="font-bold text-blue-400 hover:text-blue-300 text-lg group-hover:text-blue-300 transition-colors">
-                                  {repo.name}
-                                </h4>
-                                {repo.fork && <GitFork className="w-4 h-4 text-gray-500" />}
-                              </div>
-                              {repo.description && (
-                                <p className="text-gray-400 text-sm mb-4 line-clamp-2">{repo.description}</p>
-                              )}
-                            </div>
-                            <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-blue-400 transition-colors" />
-                          </div>
-                          
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-4 text-sm text-gray-400">
-                              {repo.language && (
-                                <div className="flex items-center gap-2">
-                                  <div className={`w-3 h-3 rounded-full bg-gradient-to-r ${getLanguageColor(repo.language)}`} />
-                                  <span className="font-medium">{repo.language}</span>
-                                </div>
-                              )}
-                              <div className="flex items-center gap-1">
-                                <Star className="w-4 h-4 text-yellow-400" />
-                                <span className="font-medium">{repo.stargazers_count}</span>
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <GitFork className="w-4 h-4 text-blue-400" />
-                                <span className="font-medium">{repo.forks_count}</span>
-                              </div>
-                            </div>
-                            <span className="text-xs text-gray-500 font-medium">
-                              {getTimeAgo(repo.updated_at)}
-                            </span>
-                          </div>
-                        </>
-                      ) : (
-                        <>
+            <div className={viewMode === 'grid' 
+              ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" 
+              : "space-y-4"
+            }>
+              <AnimatePresence>
+                {filteredPublicRepos.map((repo, index) => (
+                  <motion.div
+                    key={repo.id}
+                    onClick={() => handleRepoSelect(repo)}
+                    className={`prismatic p-6 rounded-2xl hover:bg-blue-500/5 transition-all duration-300 magnetic cursor-pointer border hover:border-blue-400/30 group ${
+                      viewMode === 'list' ? 'flex items-center gap-6' : ''
+                    }`}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -20 }}
+                    transition={{ duration: 0.4, delay: index * 0.05 }}
+                    layout
+                  >
+                    {viewMode === 'grid' ? (
+                      <>
+                        <div className="flex items-start justify-between mb-4">
                           <div className="flex-1">
-                            <div className="flex items-center gap-3 mb-2">
-                              <h4 className="font-bold text-blue-400 hover:text-blue-300 text-lg">
+                            <div className="flex items-center gap-3 mb-3">
+                              <h4 className="font-bold text-blue-400 hover:text-blue-300 text-lg group-hover:text-blue-300 transition-colors">
                                 {repo.name}
                               </h4>
                               {repo.fork && <GitFork className="w-4 h-4 text-gray-500" />}
-                              {repo.language && (
-                                <div className="flex items-center gap-2">
-                                  <div className={`w-3 h-3 rounded-full bg-gradient-to-r ${getLanguageColor(repo.language)}`} />
-                                  <span className="text-sm text-gray-400 font-medium">{repo.language}</span>
-                                </div>
-                              )}
                             </div>
                             {repo.description && (
-                              <p className="text-gray-400 text-sm">{repo.description}</p>
+                              <p className="text-gray-400 text-sm mb-4 line-clamp-2">{repo.description}</p>
                             )}
                           </div>
-                          
-                          <div className="flex items-center gap-6 text-sm text-gray-400">
+                          <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-blue-400 transition-colors" />
+                        </div>
+                        
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-4 text-sm text-gray-400">
+                            {repo.language && (
+                              <div className="flex items-center gap-2">
+                                <div className={`w-3 h-3 rounded-full bg-gradient-to-r ${getLanguageColor(repo.language)}`} />
+                                <span className="font-medium">{repo.language}</span>
+                              </div>
+                            )}
                             <div className="flex items-center gap-1">
                               <Star className="w-4 h-4 text-yellow-400" />
                               <span className="font-medium">{repo.stargazers_count}</span>
@@ -598,16 +561,50 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
                               <GitFork className="w-4 h-4 text-blue-400" />
                               <span className="font-medium">{repo.forks_count}</span>
                             </div>
-                            <span className="font-medium">{getTimeAgo(repo.updated_at)}</span>
                           </div>
-                          
-                          <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-blue-400 transition-colors" />
-                        </>
-                      )}
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-              </div>
+                          <span className="text-xs text-gray-500 font-medium">
+                            {getTimeAgo(repo.updated_at)}
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex-1">
+                          <div className="flex items-center gap-3 mb-2">
+                            <h4 className="font-bold text-blue-400 hover:text-blue-300 text-lg">
+                              {repo.name}
+                            </h4>
+                            {repo.fork && <GitFork className="w-4 h-4 text-gray-500" />}
+                            {repo.language && (
+                              <div className="flex items-center gap-2">
+                                <div className={`w-3 h-3 rounded-full bg-gradient-to-r ${getLanguageColor(repo.language)}`} />
+                                <span className="text-sm text-gray-400 font-medium">{repo.language}</span>
+                              </div>
+                            )}
+                          </div>
+                          {repo.description && (
+                            <p className="text-gray-400 text-sm">{repo.description}</p>
+                          )}
+                        </div>
+                        
+                        <div className="flex items-center gap-6 text-sm text-gray-400">
+                          <div className="flex items-center gap-1">
+                            <Star className="w-4 h-4 text-yellow-400" />
+                            <span className="font-medium">{repo.stargazers_count}</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <GitFork className="w-4 h-4 text-blue-400" />
+                            <span className="font-medium">{repo.forks_count}</span>
+                          </div>
+                          <span className="font-medium">{getTimeAgo(repo.updated_at)}</span>
+                        </div>
+                        
+                        <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-blue-400 transition-colors" />
+                      </>
+                    )}
+                  </motion.div>
+                ))}
+              </AnimatePresence>
             </div>
           </motion.section>
 
@@ -695,85 +692,49 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
                 )}
               </div>
             ) : (
-              <div className="max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
-                <div className={viewMode === 'grid' 
-                  ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" 
-                  : "space-y-4"
-                }>
-                  <AnimatePresence>
-                    {filteredPrivateRepos.map((repo, index) => (
-                      <motion.div
-                        key={repo.id}
-                        onClick={() => handleRepoSelect(repo)}
-                        className={`prismatic p-6 rounded-2xl hover:bg-purple-500/5 transition-all duration-300 magnetic cursor-pointer border hover:border-purple-400/30 group ${
-                          viewMode === 'list' ? 'flex items-center gap-6' : ''
-                        }`}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -20 }}
-                        transition={{ duration: 0.4, delay: index * 0.05 }}
-                        layout
-                      >
-                        {viewMode === 'grid' ? (
-                          <>
-                            <div className="flex items-start justify-between mb-4">
-                              <div className="flex-1">
-                                <div className="flex items-center gap-3 mb-3">
-                                  <h4 className="font-bold text-purple-400 hover:text-purple-300 text-lg group-hover:text-purple-300 transition-colors">
-                                    {repo.name}
-                                  </h4>
-                                  <Lock className="w-4 h-4 text-purple-500" />
-                                </div>
-                                {repo.description && (
-                                  <p className="text-gray-400 text-sm mb-4 line-clamp-2">{repo.description}</p>
-                                )}
-                              </div>
-                              <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-purple-400 transition-colors" />
-                            </div>
-                            
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-4 text-sm text-gray-400">
-                                {repo.language && (
-                                  <div className="flex items-center gap-2">
-                                    <div className={`w-3 h-3 rounded-full bg-gradient-to-r ${getLanguageColor(repo.language)}`} />
-                                    <span className="font-medium">{repo.language}</span>
-                                  </div>
-                                )}
-                                <div className="flex items-center gap-1">
-                                  <Star className="w-4 h-4 text-yellow-400" />
-                                  <span className="font-medium">{repo.stargazers_count}</span>
-                                </div>
-                                <div className="flex items-center gap-1">
-                                  <GitFork className="w-4 h-4 text-purple-400" />
-                                  <span className="font-medium">{repo.forks_count}</span>
-                                </div>
-                              </div>
-                              <span className="text-xs text-gray-500 font-medium">
-                                {getTimeAgo(repo.updated_at)}
-                              </span>
-                            </div>
-                          </>
-                        ) : (
-                          <>
+              <div className={viewMode === 'grid' 
+                ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" 
+                : "space-y-4"
+              }>
+                <AnimatePresence>
+                  {filteredPrivateRepos.map((repo, index) => (
+                    <motion.div
+                      key={repo.id}
+                      onClick={() => handleRepoSelect(repo)}
+                      className={`prismatic p-6 rounded-2xl hover:bg-purple-500/5 transition-all duration-300 magnetic cursor-pointer border hover:border-purple-400/30 group ${
+                        viewMode === 'list' ? 'flex items-center gap-6' : ''
+                      }`}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -20 }}
+                      transition={{ duration: 0.4, delay: index * 0.05 }}
+                      layout
+                    >
+                      {viewMode === 'grid' ? (
+                        <>
+                          <div className="flex items-start justify-between mb-4">
                             <div className="flex-1">
-                              <div className="flex items-center gap-3 mb-2">
-                                <h4 className="font-bold text-purple-400 hover:text-purple-300 text-lg">
+                              <div className="flex items-center gap-3 mb-3">
+                                <h4 className="font-bold text-purple-400 hover:text-purple-300 text-lg group-hover:text-purple-300 transition-colors">
                                   {repo.name}
                                 </h4>
                                 <Lock className="w-4 h-4 text-purple-500" />
-                                {repo.language && (
-                                  <div className="flex items-center gap-2">
-                                    <div className={`w-3 h-3 rounded-full bg-gradient-to-r ${getLanguageColor(repo.language)}`} />
-                                    <span className="text-sm text-gray-400 font-medium">{repo.language}</span>
-                                  </div>
-                                )}
                               </div>
                               {repo.description && (
-                                <p className="text-gray-400 text-sm">{repo.description}</p>
+                                <p className="text-gray-400 text-sm mb-4 line-clamp-2">{repo.description}</p>
                               )}
                             </div>
-                            
-                            <div className="flex items-center gap-6 text-sm text-gray-400">
+                            <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-purple-400 transition-colors" />
+                          </div>
+                          
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-4 text-sm text-gray-400">
+                              {repo.language && (
+                                <div className="flex items-center gap-2">
+                                  <div className={`w-3 h-3 rounded-full bg-gradient-to-r ${getLanguageColor(repo.language)}`} />
+                                  <span className="font-medium">{repo.language}</span>
+                                </div>
+                              )}
                               <div className="flex items-center gap-1">
                                 <Star className="w-4 h-4 text-yellow-400" />
                                 <span className="font-medium">{repo.stargazers_count}</span>
@@ -782,16 +743,50 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
                                 <GitFork className="w-4 h-4 text-purple-400" />
                                 <span className="font-medium">{repo.forks_count}</span>
                               </div>
-                              <span className="font-medium">{getTimeAgo(repo.updated_at)}</span>
                             </div>
-                            
-                            <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-purple-400 transition-colors" />
-                          </>
-                        )}
-                      </motion.div>
-                    ))}
-                  </AnimatePresence>
-                </div>
+                            <span className="text-xs text-gray-500 font-medium">
+                              {getTimeAgo(repo.updated_at)}
+                            </span>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex-1">
+                            <div className="flex items-center gap-3 mb-2">
+                              <h4 className="font-bold text-purple-400 hover:text-purple-300 text-lg">
+                                {repo.name}
+                              </h4>
+                              <Lock className="w-4 h-4 text-purple-500" />
+                              {repo.language && (
+                                <div className="flex items-center gap-2">
+                                  <div className={`w-3 h-3 rounded-full bg-gradient-to-r ${getLanguageColor(repo.language)}`} />
+                                  <span className="text-sm text-gray-400 font-medium">{repo.language}</span>
+                                </div>
+                              )}
+                            </div>
+                            {repo.description && (
+                              <p className="text-gray-400 text-sm">{repo.description}</p>
+                            )}
+                          </div>
+                          
+                          <div className="flex items-center gap-6 text-sm text-gray-400">
+                            <div className="flex items-center gap-1">
+                              <Star className="w-4 h-4 text-yellow-400" />
+                              <span className="font-medium">{repo.stargazers_count}</span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <GitFork className="w-4 h-4 text-purple-400" />
+                              <span className="font-medium">{repo.forks_count}</span>
+                            </div>
+                            <span className="font-medium">{getTimeAgo(repo.updated_at)}</span>
+                          </div>
+                          
+                          <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-purple-400 transition-colors" />
+                        </>
+                      )}
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
               </div>
             )}
           </motion.section>
