@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { GitHubUser, GitHubRepo } from '../types/github';
 import { githubService } from '../services/github';
-import OverviewTab from './OverviewTab';
+import IntelligenceTab from './IntelligenceTab';
 import CodeAnalysisTab from './CodeAnalysisTab';
 
 interface RepositoryAnalysisProps {
@@ -204,7 +204,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
           transition={{ duration: 0.3 }}
         >
           {activeTab === 'overview' && (
-            <OverviewTab 
+            <IntelligenceTab 
               repo={repo} 
               user={user} 
               onBack={onBack} 
@@ -215,8 +215,8 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
           {activeTab === 'code' && (
             <CodeAnalysisTab 
               repository={repo}
-              githubToken={githubToken} // ✅ Now properly passes stored token
-              openaiKey={openaiKey} // ✅ Uses environment variable
+              githubToken={githubToken}
+              openaiKey={openaiKey}
             />
           )}
 
