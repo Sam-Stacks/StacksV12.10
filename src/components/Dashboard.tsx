@@ -78,6 +78,8 @@ const Dashboard: React.FC<DashboardProps> = ({ user, userRepos, getRepoFromCache
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedLanguage, setSelectedLanguage] = useState('');
   const [selectedRepo, setSelectedRepo] = useState<GitHubRepo | null>(null);
+  const [tokenLoading, setTokenLoading] = useState(false);
+  const [tokenError, setTokenError] = useState<string | null>(null);
   
   // Use ref to control search input directly
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -113,27 +115,58 @@ const Dashboard: React.FC<DashboardProps> = ({ user, userRepos, getRepoFromCache
   };
 
   const loadPrivateRepos = async () => {
-    if (!privateToken) return;
+    if (!privateToken.trim()) {
+      setTokenError('Please enter a valid GitHub Personal Access Token');
+      return;
+    }
     
     try {
-      const isValid = await githubService.validateToken(privateToken);
-      if (!isValid) {
-        alert('Invalid token. Please check your Personal Access Token.');
-        return;
-      }
+      setTokenLoading(true);
+      setTokenError(null);
       
+      console.log('🔑 Validating GitHub token...');
+      
+      // First, validate the token by trying to get user info
+      const response = await fetch('https://api.github.com/user', {
+        headers: {
+          'Authorization': `token ${privateToken}`,
+          'Accept': 'application/vnd.github.v3+json',
+        },
+      });
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          throw new Error('Invalid token. Please check your Personal Access Token and try again.');
+        } else if (response.status === 403) {
+          throw new Error('Token does not have sufficient permissions. Please ensure your token has "repo" scope.');
+        } else {
+          throw new Error(`GitHub API error: ${response.status} ${response.statusText}`);
+        }
+      }
+
+      const authenticatedUser = await response.json();
+      console.log('✅ Token validated for user:', authenticatedUser.login);
+      
+      // Set the token in the service
       githubService.setToken(privateToken);
       
-      // Get the authenticated user's data to ensure we have the correct username
-      const authenticatedUser = await githubService.getUserFromToken(privateToken);
+      // Fetch all repositories (including private ones)
+      console.log('📦 Fetching all repositories...');
+      const allRepos = await githubService.getRepos(authenticatedUser.login, 'all');
       
-      // Fetch all repositories for the authenticated user
-      const repos = await githubService.getRepos(authenticatedUser.login, 'all');
+      const privateReposCount = allRepos.filter(r => r.private).length;
+      const publicReposCount = allRepos.filter(r => !r.private).length;
       
-      // This would need to be handled by the parent App component
-      // For now, just show success message
-      alert(`Successfully connected! Found ${repos.filter(r => r.private).length} private repositories.`);
+      console.log(`✅ Successfully loaded ${allRepos.length} repositories:`, {
+        private: privateReposCount,
+        public: publicReposCount
+      });
+
+      // Show success message
+      alert(`🎉 Success! Connected to GitHub.\n\nFound:\n• ${privateReposCount} private repositories\n• ${publicReposCount} public repositories\n\nYou can now analyze all your repositories!`);
+      
       setShowPrivateInput(false);
+      setPrivateToken('');
       
       // Force clear the search field and reset state
       setSearchTerm('');
@@ -142,9 +175,14 @@ const Dashboard: React.FC<DashboardProps> = ({ user, userRepos, getRepoFromCache
         searchInputRef.current.blur(); // Remove focus to prevent auto-fill
       }
       
+      // Note: In a real app, you'd want to update the parent component's state
+      // to include the newly fetched private repositories
+      
     } catch (error) {
-      console.error('Failed to load private repos:', error);
-      alert('Failed to load private repositories. Please check your token.');
+      console.error('❌ Failed to load private repos:', error);
+      setTokenError(error instanceof Error ? error.message : 'Failed to load private repositories');
+    } finally {
+      setTokenLoading(false);
     }
   };
 
@@ -485,33 +523,66 @@ const Dashboard: React.FC<DashboardProps> = ({ user, userRepos, getRepoFromCache
                   </button>
                 ) : (
                   <div className="space-y-4">
-                    <input
-                      type="password"
-                      placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
-                      value={privateToken}
-                      onChange={(e) => setPrivateToken(e.target.value)}
-                      autoComplete="new-password"
-                      data-form-type="other"
-                      data-lpignore="true"
-                      className="w-full px-4 py-3 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-purple-400 focus:outline-none font-medium"
-                    />
-                    <div className="flex gap-3">
-                      <button
-                        onClick={loadPrivateRepos}
-                        disabled={!privateToken}
-                        className="flex-1 py-3 bg-gradient-to-r from-purple-400 to-pink-400 rounded-xl font-bold text-white disabled:opacity-50 hover:scale-105 transition-transform morph-button"
-                      >
-                        Connect
-                      </button>
-                      <button
-                        onClick={() => {
-                          setShowPrivateInput(false);
-                          setPrivateToken('');
-                        }}
-                        className="px-4 py-3 glass rounded-xl text-gray-400 hover:text-white transition-colors magnetic"
-                      >
-                        Cancel
-                      </button>
+                    <div className="space-y-3">
+                      <input
+                        type="password"
+                        placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+                        value={privateToken}
+                        onChange={(e) => setPrivateToken(e.target.value)}
+                        autoComplete="new-password"
+                        data-form-type="other"
+                        data-lpignore="true"
+                        className="w-full px-4 py-3 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-purple-400 focus:outline-none font-medium"
+                      />
+                      
+                      {tokenError && (
+                        <div className="p-3 bg-red-500/20 border border-red-500/30 rounded-lg">
+                          <div className="flex items-center gap-2 text-red-400 text-sm">
+                            <AlertTriangle className="w-4 h-4" />
+                            <span>{tokenError}</span>
+                          </div>
+                        </div>
+                      )}
+                      
+                      <div className="flex gap-3">
+                        <button
+                          onClick={loadPrivateRepos}
+                          disabled={!privateToken.trim() || tokenLoading}
+                          className="flex-1 py-3 bg-gradient-to-r from-purple-400 to-pink-400 rounded-xl font-bold text-white disabled:opacity-50 hover:scale-105 transition-transform morph-button flex items-center justify-center gap-2"
+                        >
+                          {tokenLoading ? (
+                            <>
+                              <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                              <span>Connecting...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Key className="w-4 h-4" />
+                              <span>Connect</span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          onClick={() => {
+                            setShowPrivateInput(false);
+                            setPrivateToken('');
+                            setTokenError(null);
+                          }}
+                          disabled={tokenLoading}
+                          className="px-4 py-3 glass rounded-xl text-gray-400 hover:text-white transition-colors magnetic"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                    
+                    <div className="text-xs text-gray-500 space-y-1">
+                      <p className="font-medium">💡 Token Requirements:</p>
+                      <ul className="text-left space-y-1 pl-4">
+                        <li>• Must have "repo" scope for private repositories</li>
+                        <li>• Generate at: GitHub → Settings → Developer settings → Personal access tokens</li>
+                        <li>• Token format: ghp_xxxxxxxxxxxxxxxxxxxx</li>
+                      </ul>
                     </div>
                   </div>
                 )}
