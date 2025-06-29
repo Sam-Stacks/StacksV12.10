@@ -91,7 +91,7 @@ export interface SecurityAlert {
   created_at: string;
   updated_at: string;
   dismissed_at?: string;
-  dismissed_by?: any;
+  dismissed_by?: GitHubUser;
   dismissed_reason?: string;
   dismissed_comment?: string;
   fixed_at?: string;
@@ -112,7 +112,7 @@ export interface CodeScanningAlert {
   html_url: string;
   state: 'open' | 'dismissed' | 'fixed';
   fixed_at?: string;
-  dismissed_by?: any;
+  dismissed_by?: GitHubUser;
   dismissed_at?: string;
   dismissed_reason?: string;
   dismissed_comment?: string;
@@ -152,6 +152,15 @@ export interface CodeScanningAlert {
   };
 }
 
+export interface SecurityAdvisory {
+  ghsa_id: string;
+  summary: string;
+  description: string;
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  published_at: string;
+  updated_at: string;
+}
+
 export interface SecurityData {
   vulnerabilityAlerts: SecurityAlert[];
   dependencyGraph: {
@@ -159,7 +168,7 @@ export interface SecurityData {
     total_count: number;
   };
   codeScanningAlerts: CodeScanningAlert[];
-  securityAdvisories: any[];
+  securityAdvisories: SecurityAdvisory[];
   summary: {
     total_vulnerabilities: number;
     critical_vulnerabilities: number;

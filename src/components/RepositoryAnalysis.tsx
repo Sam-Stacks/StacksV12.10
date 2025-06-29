@@ -1,56 +1,33 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
+import {
   ArrowLeft,
-  Github,
-  Star,
-  GitFork,
-  Calendar,
-  Code,
-  FileText,
-  Users,
-  Activity,
   Zap,
-  Shield,
-  Brain,
-  Lightbulb,
+  Sparkles,
   Settings,
   LogOut,
-  ExternalLink,
   Lock,
   Globe,
-  AlertTriangle,
-  CheckCircle,
-  Clock,
-  TrendingUp,
-  BarChart3,
-  PieChart,
-  Target,
+  GitFork,
+  Star,
+  Calendar,
+  ExternalLink,
+  Brain,
   Rocket,
-  Award,
-  Gauge,
-  Terminal,
-  Package,
-  Layers,
-  Network,
-  Cpu,
-  Database,
-  Eye,
-  Download,
-  Play,
-  Pause,
-  RefreshCw,
-  X,
-  Info,
-  Sparkles
+  AlertTriangle,
+  BarChart3,
+  Code,
+  Shield,
+  Lightbulb,
+  Clock,
+  CheckCircle,
+  Target
 } from 'lucide-react';
-import { GitHubUser, GitHubRepo } from '../types/github';
+import { GitHubRepo } from '../types/github';
 import AIRecommendations from './AIRecommendations';
 
 interface RepositoryAnalysisProps {
   repo: GitHubRepo;
-  user: GitHubUser;
-  getRepoFromCache: (repoFullName: string) => GitHubRepo | null;
   onBack: () => void;
   onLogout: () => void;
 }
@@ -149,12 +126,10 @@ interface AnalysisData {
   generatedAt: string;
 }
 
-const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ 
-  repo, 
-  user, 
-  getRepoFromCache,
-  onBack, 
-  onLogout 
+const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
+  repo,
+  onBack,
+  onLogout
 }) => {
   const [analysisData, setAnalysisData] = useState<AnalysisData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -463,7 +438,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                 ].map((tab) => (
                   <button
                     key={tab.id}
-                    onClick={() => setActiveTab(tab.id as any)}
+                    onClick={() => setActiveTab(tab.id as 'overview' | 'quality' | 'security' | 'recommendations')}
                     className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-sm transition-all duration-300 ${
                       activeTab === tab.id
                         ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30'

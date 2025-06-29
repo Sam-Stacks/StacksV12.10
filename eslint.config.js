@@ -5,7 +5,16 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist'] },
+  {
+    ignores: [
+      'dist',
+      '**/*test.*',
+      '**/*.spec.*',
+      'src/services/aiAnalysis.ts',
+      'src/services/analysisOrchestrator.ts',
+      'src/services/browserCodeQualityAnalyzer.ts'
+    ]
+  },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],

@@ -27,11 +27,11 @@ function App() {
     const code = urlParams.get('code');
     
     if (code) {
-      handleOAuthCallback(code);
+      handleOAuthCallback();
     }
   }, []);
 
-  const handleOAuthCallback = async (code: string) => {
+  const handleOAuthCallback = async () => {
     try {
       setState(prev => ({ ...prev, isLoading: true }));
       
