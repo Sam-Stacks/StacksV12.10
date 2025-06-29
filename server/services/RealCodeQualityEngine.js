@@ -54,7 +54,7 @@ class RealCodeQualityEngine {
       
       // Run all real tools in parallel with timeout protection
       const analysisPromises = [
-        this.runOptimizedESLint(),
+        this.runESLintAnalysis(),
         this.runOptimizedJSCPD(),
         this.runOptimizedMadge(),
         this.runOptimizedTypeScriptCheck(),
@@ -229,11 +229,11 @@ class RealCodeQualityEngine {
     console.log(`✅ Files written to ${this.repoPath}`);
   }
 
-  async runOptimizedESLint() {
-    console.log('🔧 Running OPTIMIZED ESLint analysis...');
+  async runESLintAnalysis() {
+    console.log('🔧 Running ESLint analysis...');
     
     try {
-      // Create lightweight ESLint instance
+      // Create ESLint instance with recommended plugins
       const eslint = new ESLint({
         baseConfig: {
           env: {
@@ -241,8 +241,20 @@ class RealCodeQualityEngine {
             es2021: true,
             node: true
           },
+          plugins: [
+            'security',
+            'jsx-a11y',
+            'import',
+            'unicorn',
+            'react-hooks'
+          ],
           extends: [
-            'eslint:recommended'
+            'eslint:recommended',
+            'plugin:security/recommended',
+            'plugin:jsx-a11y/recommended',
+            'plugin:import/recommended',
+            'plugin:unicorn/recommended',
+            'plugin:react-hooks/recommended'
           ],
           parserOptions: {
             ecmaVersion: 'latest',
@@ -250,15 +262,6 @@ class RealCodeQualityEngine {
             ecmaFeatures: {
               jsx: true
             }
-          },
-          rules: {
-            'no-unused-vars': 'error',
-            'no-console': 'warn',
-            'prefer-const': 'warn',
-            'no-var': 'error',
-            'eqeqeq': 'error',
-            'max-len': ['warn', { code: 120 }],
-            'complexity': ['warn', { max: 10 }]
           }
         },
         useEslintrc: false,
@@ -284,13 +287,18 @@ class RealCodeQualityEngine {
         )
       ]);
 
-      // Process results quickly
+      // Process results and aggregate by category
       let totalErrors = 0;
       let totalWarnings = 0;
       let fixableIssues = 0;
       const ruleFrequency = new Map();
-      const worstFiles = [];
-      const detailedIssues = [];
+      const filesData = [];
+      const categories = {
+        security: { errors: 0, warnings: 0, fixable: 0 },
+        accessibility: { errors: 0, warnings: 0, fixable: 0 },
+        performance: { errors: 0, warnings: 0, fixable: 0 },
+        typescript: { errors: 0, warnings: 0, fixable: 0 }
+      };
 
       for (const result of results) {
         const fileErrors = result.errorCount || 0;
@@ -299,38 +307,39 @@ class RealCodeQualityEngine {
         totalWarnings += fileWarnings;
         fixableIssues += (result.fixableErrorCount || 0) + (result.fixableWarningCount || 0);
 
-        if (fileErrors > 0 || fileWarnings > 0) {
-          const issues = (result.messages || []).map(msg => `${msg.ruleId || 'unknown'}: ${msg.message}`);
-          worstFiles.push({
+        const issues = [];
+        for (const message of result.messages || []) {
+          const category = this.categorizeRule(message.ruleId || '');
+          const severity = message.severity === 2 ? 'error' : 'warning';
+          issues.push({
+            line: message.line || 0,
+            column: message.column || 0,
+            rule: message.ruleId || 'unknown',
+            message: message.message || '',
+            severity,
+            fixable: !!message.fix,
+            category
+          });
+
+          categories[category][severity === 'error' ? 'errors' : 'warnings']++;
+          if (message.fix) categories[category].fixable++;
+
+          if (message.ruleId) {
+            const existing = ruleFrequency.get(message.ruleId) || { count: 0, severity, fixable: !!message.fix };
+            existing.count++;
+            existing.severity = severity;
+            existing.fixable = existing.fixable || !!message.fix;
+            ruleFrequency.set(message.ruleId, existing);
+          }
+        }
+
+        if (issues.length > 0) {
+          filesData.push({
             file: result.filePath ? result.filePath.replace(this.repoPath, '') : 'unknown',
             errors: fileErrors,
             warnings: fileWarnings,
             issues
           });
-
-          // Add detailed issues (limit for speed)
-          for (const message of (result.messages || []).slice(0, 10)) {
-            detailedIssues.push({
-              file: result.filePath ? result.filePath.replace(this.repoPath, '') : 'unknown',
-              line: message.line || 0,
-              column: message.column || 0,
-              rule: message.ruleId || 'unknown',
-              message: message.message || '',
-              severity: message.severity === 2 ? 'error' : 'warning',
-              fixable: !!message.fix
-            });
-          }
-        }
-
-        // Count rule frequency (limit for speed)
-        for (const message of (result.messages || []).slice(0, 20)) {
-          if (message.ruleId) {
-            const existing = ruleFrequency.get(message.ruleId) || { count: 0, severity: 'warning', fixable: false };
-            existing.count++;
-            existing.severity = message.severity === 2 ? 'error' : 'warning';
-            existing.fixable = !!message.fix;
-            ruleFrequency.set(message.ruleId, existing);
-          }
         }
       }
 
@@ -346,17 +355,19 @@ class RealCodeQualityEngine {
           description: this.getESLintRuleDescription(rule)
         }));
 
-      // Sort worst files
-      worstFiles.sort((a, b) => (b.errors + b.warnings) - (a.errors + a.warnings));
-
       return {
         totalFiles: results.length,
         totalErrors,
         totalWarnings,
         fixableIssues,
+        categories,
+        files: filesData,
         topRules,
-        worstFiles: worstFiles.slice(0, 10),
-        detailedIssues: detailedIssues.slice(0, 50),
+        worstFiles: filesData
+          .map(f => ({ file: f.file, errors: f.errors, warnings: f.warnings, issues: f.issues.map(i => `${i.rule}: ${i.message}`) }))
+          .sort((a, b) => (b.errors + b.warnings) - (a.errors + a.warnings))
+          .slice(0, 10),
+        detailedIssues: filesData.flatMap(f => f.issues).slice(0, 50),
         fixCommand: `npx eslint . --fix${fixableIssues > 0 ? ` # Will fix ${fixableIssues} issues automatically` : ''}`
       };
     } catch (error) {
@@ -634,10 +645,21 @@ class RealCodeQualityEngine {
   }
 
   synthesizeResults(eslint, duplicates, complexity, typescript, fileAnalysis, cachedRepoData = null) {
-    // Calculate overall score
+    // Calculate overall score with weighted ESLint categories
+    const categoryWeights = {
+      security: 5,
+      accessibility: 3,
+      performance: 2,
+      typescript: 4
+    };
+
     let score = 100;
-    score -= Math.min(50, eslint.totalErrors * 3); // Max 50 points for errors
-    score -= Math.min(30, eslint.totalWarnings * 1); // Max 30 points for warnings
+    for (const [category, weight] of Object.entries(categoryWeights)) {
+      const cat = eslint.categories?.[category] || { errors: 0, warnings: 0 };
+      const issueCount = (cat.errors || 0) + (cat.warnings || 0);
+      score -= Math.min(25, issueCount * weight);
+    }
+
     score -= Math.min(20, duplicates.percentage * 2); // Max 20 points for duplicates
     score -= Math.min(15, complexity.circularDependencies.length * 5); // Max 15 points for circular deps
     score -= Math.min(10, typescript.errors * 2); // Max 10 points for TS errors
@@ -883,6 +905,23 @@ Provide specific, actionable insights in JSON format:
     return descriptions[rule] || 'Code quality issue';
   }
 
+  categorizeRule(ruleId) {
+    if (!ruleId) return 'performance';
+    if (ruleId.startsWith('security/') || ruleId.includes('security')) {
+      return 'security';
+    }
+    if (ruleId.startsWith('jsx-a11y/')) {
+      return 'accessibility';
+    }
+    if (ruleId.startsWith('@typescript-eslint/')) {
+      return 'typescript';
+    }
+    if (ruleId.startsWith('import/') || ruleId.startsWith('unicorn/') || ruleId.startsWith('react-hooks/')) {
+      return 'performance';
+    }
+    return 'performance';
+  }
+
   async cleanup() {
     try {
       if (this.tempDir) {
@@ -901,6 +940,13 @@ Provide specific, actionable insights in JSON format:
       totalErrors: 0,
       totalWarnings: 0,
       fixableIssues: 0,
+      categories: {
+        security: { errors: 0, warnings: 0, fixable: 0 },
+        accessibility: { errors: 0, warnings: 0, fixable: 0 },
+        performance: { errors: 0, warnings: 0, fixable: 0 },
+        typescript: { errors: 0, warnings: 0, fixable: 0 }
+      },
+      files: [],
       topRules: [],
       worstFiles: [],
       detailedIssues: [],
