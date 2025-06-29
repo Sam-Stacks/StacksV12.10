@@ -9,7 +9,7 @@
       };
       
       if (githubToken) {
-        headers.Authorization = `Bearer ${githubToken}`;
+        headers.Authorization = `token ${githubToken}`;
         console.log('🔑 Using provided GitHub token for authentication');
       } else {
         console.log('⚠️ No GitHub token provided - using unauthenticated requests (rate limited)');
@@ -85,7 +85,8 @@
       for (const file of filesToFetch) {
         try {
           const contentUrl = `https://api.github.com/repos/${repoFullName}/contents/${file.path}`;
-          const contentResponse = await fetch(contentUrl, { headers }); // ✅ FIXED: Now using headers with auth
+          // ✅ CRITICAL FIX: Use the same headers (including auth) for content fetching
+          const contentResponse = await fetch(contentUrl, { headers });
 
           if (contentResponse.ok) {
             const contentData = await contentResponse.json();
