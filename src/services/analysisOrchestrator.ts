@@ -816,7 +816,7 @@ Provide JSON response with specific, actionable recommendations:
       
       if (response.ok) {
         const data = await response.json();
-        const content = atob(data.content);
+        const content = Buffer.from(data.content, 'base64').toString('utf8');
         return JSON.parse(content);
       }
     } catch (error) {

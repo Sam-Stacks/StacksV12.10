@@ -103,7 +103,7 @@ class AIAnalysisService {
           if (contentResponse.ok) {
             const contentData = await contentResponse.json();
             if (contentData.content && contentData.encoding === 'base64') {
-              const content = atob(contentData.content);
+              const content = Buffer.from(contentData.content, 'base64').toString('utf8');
               files.push({
                 path: file.path,
                 content: content,
