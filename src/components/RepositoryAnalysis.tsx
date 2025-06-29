@@ -21,7 +21,9 @@ import {
   Lightbulb,
   Clock,
   CheckCircle,
-  Target
+  Target,
+  Key,
+  Info
 } from 'lucide-react';
 import { GitHubRepo } from '../types/github';
 import AIRecommendations from './AIRecommendations';
@@ -180,7 +182,20 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
       console.log('✅ SMART ANALYSIS: Complete with cached data optimization');
     } catch (error) {
       console.error('❌ Analysis failed:', error);
-      setError(error instanceof Error ? error.message : 'Analysis failed');
+      const errorMessage = error instanceof Error ? error.message : 'Analysis failed';
+      
+      // Enhanced error handling with helpful suggestions
+      if (errorMessage.includes('rate limit') || errorMessage.includes('403')) {
+        setError('GitHub API rate limit exceeded or access denied. Please provide a GitHub Personal Access Token in the settings above to continue.');
+      } else if (errorMessage.includes('authentication') || errorMessage.includes('401')) {
+        setError('GitHub authentication failed. Please provide a valid GitHub Personal Access Token with "repo" scope in the settings above.');
+      } else if (errorMessage.includes('404') || errorMessage.includes('not found')) {
+        setError('Repository not found. Please check the repository name and ensure you have access to it.');
+      } else if (errorMessage.includes('private repository')) {
+        setError('This appears to be a private repository. Please provide a GitHub Personal Access Token with "repo" scope in the settings above.');
+      } else {
+        setError(errorMessage);
+      }
     } finally {
       setLoading(false);
     }
@@ -284,30 +299,52 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
               exit={{ opacity: 0, height: 0 }}
               className="border-t border-gray-800/50 p-4"
             >
-              <div className="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-300 mb-2">
-                    GitHub Token (for private repos)
-                  </label>
-                  <input
-                    type="password"
-                    placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
-                    value={githubToken}
-                    onChange={(e) => setGithubToken(e.target.value)}
-                    className="w-full px-3 py-2 glass rounded-lg text-white placeholder-gray-400 text-sm"
-                  />
+              <div className="max-w-4xl mx-auto">
+                <div className="flex items-center gap-2 mb-4">
+                  <Key className="w-4 h-4 text-blue-400" />
+                  <h3 className="text-sm font-bold text-white">API Configuration</h3>
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-300 mb-2">
-                    OpenAI API Key (for AI insights)
-                  </label>
-                  <input
-                    type="password"
-                    placeholder="sk-xxxxxxxxxxxxxxxxxxxx"
-                    value={openaiKey}
-                    onChange={(e) => setOpenaiKey(e.target.value)}
-                    className="w-full px-3 py-2 glass rounded-lg text-white placeholder-gray-400 text-sm"
-                  />
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-300 mb-2">
+                      GitHub Token (for private repos & higher rate limits)
+                    </label>
+                    <input
+                      type="password"
+                      placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+                      value={githubToken}
+                      onChange={(e) => setGithubToken(e.target.value)}
+                      className="w-full px-3 py-2 glass rounded-lg text-white placeholder-gray-400 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-300 mb-2">
+                      OpenAI API Key (for AI insights)
+                    </label>
+                    <input
+                      type="password"
+                      placeholder="sk-xxxxxxxxxxxxxxxxxxxx"
+                      value={openaiKey}
+                      onChange={(e) => setOpenaiKey(e.target.value)}
+                      className="w-full px-3 py-2 glass rounded-lg text-white placeholder-gray-400 text-sm"
+                    />
+                  </div>
+                </div>
+
+                {/* GitHub Token Help */}
+                <div className="glass p-3 rounded-lg">
+                  <div className="flex items-start gap-2">
+                    <Info className="w-4 h-4 text-blue-400 mt-0.5 flex-shrink-0" />
+                    <div className="text-xs text-gray-300">
+                      <p className="font-medium text-blue-400 mb-1">GitHub Personal Access Token Setup:</p>
+                      <ol className="list-decimal list-inside space-y-1 text-gray-400">
+                        <li>Go to GitHub Settings → Developer settings → Personal access tokens</li>
+                        <li>Generate new token with "repo" scope for private repositories</li>
+                        <li>Copy and paste the token above to avoid rate limiting</li>
+                      </ol>
+                    </div>
+                  </div>
                 </div>
               </div>
             </motion.div>
@@ -411,16 +448,46 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
 
         {/* Error State */}
         {error && (
-          <div className="glass-strong rounded-2xl p-8 text-center">
-            <AlertTriangle className="w-16 h-16 text-red-400 mx-auto mb-4" />
-            <h3 className="text-2xl font-bold text-white mb-4">Analysis Failed</h3>
-            <p className="text-gray-300 mb-6">{error}</p>
-            <button
-              onClick={startAnalysis}
-              className="px-6 py-3 bg-gradient-to-r from-red-500 to-pink-500 rounded-xl font-bold text-white hover:scale-105 transition-transform morph-button"
-            >
-              Retry Analysis
-            </button>
+          <div className="glass-strong rounded-2xl p-8">
+            <div className="text-center mb-6">
+              <AlertTriangle className="w-16 h-16 text-red-400 mx-auto mb-4" />
+              <h3 className="text-2xl font-bold text-white mb-4">Analysis Failed</h3>
+              <p className="text-gray-300 mb-6">{error}</p>
+            </div>
+
+            {/* Helpful Actions */}
+            <div className="flex flex-col sm:flex-row gap-4 justify-center">
+              <button
+                onClick={() => setShowSettings(true)}
+                className="px-6 py-3 bg-gradient-to-r from-blue-500 to-purple-500 rounded-xl font-bold text-white hover:scale-105 transition-transform morph-button flex items-center gap-2"
+              >
+                <Key className="w-4 h-4" />
+                Configure API Keys
+              </button>
+              <button
+                onClick={startAnalysis}
+                className="px-6 py-3 bg-gradient-to-r from-red-500 to-pink-500 rounded-xl font-bold text-white hover:scale-105 transition-transform morph-button"
+              >
+                Retry Analysis
+              </button>
+            </div>
+
+            {/* Additional Help */}
+            {(error.includes('rate limit') || error.includes('authentication') || error.includes('private')) && (
+              <div className="mt-6 glass p-4 rounded-xl">
+                <div className="flex items-start gap-3">
+                  <Info className="w-5 h-5 text-blue-400 mt-0.5 flex-shrink-0" />
+                  <div className="text-sm text-gray-300">
+                    <p className="font-medium text-blue-400 mb-2">Quick Fix:</p>
+                    <ol className="list-decimal list-inside space-y-1 text-gray-400">
+                      <li>Click "Configure API Keys" above</li>
+                      <li>Add your GitHub Personal Access Token</li>
+                      <li>Retry the analysis</li>
+                    </ol>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
