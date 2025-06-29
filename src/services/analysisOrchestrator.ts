@@ -361,9 +361,9 @@ class AnalysisOrchestrator {
       return {
         overallScore: qualityScore,
         maintainabilityIndex: qualityScore,
-        technicalDebt: { 
-          hours: Math.max(0, Math.floor((100 - qualityScore) * 2)), 
-          cost: `$${Math.max(0, Math.floor((100 - qualityScore) * 200))`,
+        technicalDebt: {
+          hours: Math.max(0, Math.floor((100 - qualityScore) * 2)),
+          cost: `$${Math.max(0, Math.floor((100 - qualityScore) * 200))}`,
           breakdown: { eslint: 0, duplicates: 0, complexity: 0, typescript: 0 }
         },
         eslint: { 
