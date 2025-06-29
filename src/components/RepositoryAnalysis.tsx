@@ -44,6 +44,12 @@ interface AnalysisData {
       totalErrors: number;
       totalWarnings: number;
       fixableIssues: number;
+      categorySummary: {
+        security: { total: number; fixable: number };
+        accessibility: { total: number; fixable: number };
+        performance: { total: number; fixable: number };
+        typescript: { total: number; fixable: number };
+      };
       topRules: Array<{
         rule: string;
         count: number;
@@ -496,11 +502,35 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                       </div>
                       <div className="glass p-4 rounded-xl text-center">
                         <CheckCircle className="w-6 h-6 text-green-400 mx-auto mb-2" />
-                        <div className="text-lg font-bold text-white">{analysisData.detailedAnalysis.eslint.fixableIssues}</div>
-                        <div className="text-gray-400 text-sm">Auto-fixable</div>
-                      </div>
+                      <div className="text-lg font-bold text-white">{analysisData.detailedAnalysis.eslint.fixableIssues}</div>
+                      <div className="text-gray-400 text-sm">Auto-fixable</div>
                     </div>
                   </div>
+
+                  {/* Category Summary */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+                    <div className="glass p-4 rounded-xl text-center">
+                      <Shield className="w-6 h-6 text-red-400 mx-auto mb-2" />
+                      <div className="text-lg font-bold text-white">{analysisData.detailedAnalysis.eslint.categorySummary.security.total}</div>
+                      <div className="text-gray-400 text-sm">Security ({analysisData.detailedAnalysis.eslint.categorySummary.security.fixable} fixable)</div>
+                    </div>
+                    <div className="glass p-4 rounded-xl text-center">
+                      <AlertTriangle className="w-6 h-6 text-yellow-400 mx-auto mb-2" />
+                      <div className="text-lg font-bold text-white">{analysisData.detailedAnalysis.eslint.categorySummary.accessibility.total}</div>
+                      <div className="text-gray-400 text-sm">Accessibility ({analysisData.detailedAnalysis.eslint.categorySummary.accessibility.fixable} fixable)</div>
+                    </div>
+                    <div className="glass p-4 rounded-xl text-center">
+                      <Rocket className="w-6 h-6 text-blue-400 mx-auto mb-2" />
+                      <div className="text-lg font-bold text-white">{analysisData.detailedAnalysis.eslint.categorySummary.performance.total}</div>
+                      <div className="text-gray-400 text-sm">Performance ({analysisData.detailedAnalysis.eslint.categorySummary.performance.fixable} fixable)</div>
+                    </div>
+                    <div className="glass p-4 rounded-xl text-center">
+                      <Code className="w-6 h-6 text-purple-400 mx-auto mb-2" />
+                      <div className="text-lg font-bold text-white">{analysisData.detailedAnalysis.eslint.categorySummary.typescript.total}</div>
+                      <div className="text-gray-400 text-sm">TypeScript ({analysisData.detailedAnalysis.eslint.categorySummary.typescript.fixable} fixable)</div>
+                    </div>
+                  </div>
+                </div>
 
                   {/* Critical Issues */}
                   {analysisData.summary.criticalIssues.length > 0 && (
