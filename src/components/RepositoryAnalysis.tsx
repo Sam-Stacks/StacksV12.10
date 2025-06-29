@@ -28,7 +28,7 @@ import {
 import { GitHubRepo, GitHubUser } from '../types/github';
 import { githubService } from '../services/github';
 import AIRecommendations from './AIRecommendations';
-import DeepAIAnalysis from './DeepAIAnalysis';
+import DeepAIAnalysis from './DeepAIAnalysis/CodeAnalysisTab';
 
 interface RepositoryAnalysisProps {
   repo: GitHubRepo;
