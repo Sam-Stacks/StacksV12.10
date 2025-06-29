@@ -55,6 +55,9 @@ client_id = "env(GITHUB_CLIENT_ID)"
 secret   = "env(GITHUB_CLIENT_SECRET)"
 ```
 
+Copy `.env.example` to `.env` and replace the placeholder values with your own
+GitHub OAuth credentials and OpenAI API key before running the project.
+
 The Node server can also read a custom port via the `PORT` environment variable (defaults to `3001`).
 
 ## API usage examples
