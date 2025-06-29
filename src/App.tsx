@@ -2,12 +2,24 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import LandingPage from './components/LandingPage';
 import Dashboard from './components/Dashboard';
-import { GitHubUser } from './types/github';
+import { GitHubUser, GitHubRepo } from './types/github';
 import { githubService } from './services/github';
 
+// Global repo cache to avoid redundant fetches
+interface AppState {
+  currentUser: GitHubUser | null;
+  userRepos: GitHubRepo[];
+  isLoading: boolean;
+  repoCache: Map<string, GitHubRepo>;
+}
+
 function App() {
-  const [currentUser, setCurrentUser] = useState<GitHubUser | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [state, setState] = useState<AppState>({
+    currentUser: null,
+    userRepos: [],
+    isLoading: false,
+    repoCache: new Map()
+  });
 
   useEffect(() => {
     // Check for OAuth callback
@@ -15,54 +27,92 @@ function App() {
     const code = urlParams.get('code');
     
     if (code) {
-      // In a real app, you'd exchange the code for an access token
-      // For demo purposes, we'll simulate this
       handleOAuthCallback(code);
     }
   }, []);
 
   const handleOAuthCallback = async (code: string) => {
     try {
-      setIsLoading(true);
-      // In production, you'd send the code to your backend to exchange for a token
-      // For demo, we'll use the octocat user
+      setState(prev => ({ ...prev, isLoading: true }));
+      
+      // In production, exchange code for token on backend
+      // For demo, simulate with octocat
       const user = await githubService.getUser('octocat');
-      setCurrentUser(user);
+      const repos = await githubService.getRepos(user.login, 'public');
+      
+      // Build repo cache for instant access
+      const repoCache = new Map<string, GitHubRepo>();
+      repos.forEach(repo => {
+        repoCache.set(repo.full_name, repo);
+      });
+
+      setState(prev => ({
+        ...prev,
+        currentUser: user,
+        userRepos: repos,
+        repoCache,
+        isLoading: false
+      }));
       
       // Clean up URL
       window.history.replaceState({}, document.title, window.location.pathname);
     } catch (error) {
       console.error('OAuth callback failed:', error);
-    } finally {
-      setIsLoading(false);
+      setState(prev => ({ ...prev, isLoading: false }));
     }
   };
 
   const handleGitHubAuth = async (username: string, token?: string) => {
     try {
-      setIsLoading(true);
+      setState(prev => ({ ...prev, isLoading: true }));
       
-      // If token is provided, set it in the service
+      // Set token if provided for private repo access
       if (token) {
         githubService.setToken(token);
       }
       
+      // Fetch user and ALL their repos in one go
       const user = await githubService.getUser(username);
-      setCurrentUser(user);
+      const repos = await githubService.getRepos(username, token ? 'all' : 'public');
+      
+      // Build repo cache for instant access
+      const repoCache = new Map<string, GitHubRepo>();
+      repos.forEach(repo => {
+        repoCache.set(repo.full_name, repo);
+      });
+
+      console.log('🎯 SMART CACHE: Loaded', repos.length, 'repos into cache');
+
+      setState(prev => ({
+        ...prev,
+        currentUser: user,
+        userRepos: repos,
+        repoCache,
+        isLoading: false
+      }));
     } catch (error) {
       console.error('Failed to authenticate:', error);
       alert('Failed to fetch user data. Please check the username/token and try again.');
-    } finally {
-      setIsLoading(false);
+      setState(prev => ({ ...prev, isLoading: false }));
     }
   };
 
   const handleLogout = () => {
-    setCurrentUser(null);
+    setState({
+      currentUser: null,
+      userRepos: [],
+      isLoading: false,
+      repoCache: new Map()
+    });
     githubService.setToken(''); // Clear any stored token
   };
 
-  if (isLoading) {
+  // Smart repo getter - uses cache instead of API
+  const getRepoFromCache = (repoFullName: string): GitHubRepo | null => {
+    return state.repoCache.get(repoFullName) || null;
+  };
+
+  if (state.isLoading) {
     return (
       <div className="min-h-screen bg-gray-900 flex items-center justify-center">
         <div className="text-center">
@@ -76,7 +126,7 @@ function App() {
   return (
     <div className="min-h-screen">
       <AnimatePresence mode="wait">
-        {currentUser ? (
+        {state.currentUser ? (
           <motion.div
             key="dashboard"
             initial={{ opacity: 0 }}
@@ -84,7 +134,12 @@ function App() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.3 }}
           >
-            <Dashboard user={currentUser} onLogout={handleLogout} />
+            <Dashboard 
+              user={state.currentUser} 
+              userRepos={state.userRepos}
+              getRepoFromCache={getRepoFromCache}
+              onLogout={handleLogout} 
+            />
           </motion.div>
         ) : (
           <motion.div

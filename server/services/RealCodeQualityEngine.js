@@ -17,8 +17,19 @@ class RealCodeQualityEngine {
     this.openaiClient = null;
   }
 
-  async performCompleteAnalysis(repoFullName, githubToken, openaiKey) {
-    console.log('🚀 STARTING OPTIMIZED REAL CODE QUALITY ANALYSIS...');
+  async performCompleteAnalysis(repoFullName, githubToken, openaiKey, cachedRepoData = null) {
+    console.log('🚀 STARTING SMART REAL CODE QUALITY ANALYSIS...');
+    
+    if (cachedRepoData) {
+      console.log('🎯 SMART CACHE: Using provided repository metadata');
+      console.log('📊 Cached data available:', {
+        name: cachedRepoData.name,
+        language: cachedRepoData.language,
+        size: cachedRepoData.size,
+        stars: cachedRepoData.stargazers_count,
+        description: cachedRepoData.description?.substring(0, 50) + '...'
+      });
+    }
     
     try {
       // Set OpenAI client if key provided
@@ -73,15 +84,15 @@ class RealCodeQualityEngine {
         totalFiles: fileAnalysis.totalFiles
       });
 
-      // Calculate comprehensive metrics
-      const detailedAnalysis = this.synthesizeResults(eslint, duplicates, complexity, typescript, fileAnalysis);
+      // Calculate comprehensive metrics with smart caching
+      const detailedAnalysis = this.synthesizeResults(eslint, duplicates, complexity, typescript, fileAnalysis, cachedRepoData);
       
       // Generate AI insights if OpenAI key is available (with timeout)
       let aiInsights = null;
       if (this.openaiClient) {
         try {
-          console.log('🧠 Generating AI insights...');
-          const aiPromise = this.generateOpenAIInsights(detailedAnalysis, repoFullName);
+          console.log('🧠 Generating AI insights with smart context...');
+          const aiPromise = this.generateOpenAIInsights(detailedAnalysis, repoFullName, cachedRepoData);
           const aiTimeout = new Promise((_, reject) => 
             setTimeout(() => reject(new Error('AI analysis timeout')), 30000)
           );
@@ -92,21 +103,22 @@ class RealCodeQualityEngine {
         }
       }
 
-      // Create final report
-      const report = this.createFinalReport(detailedAnalysis, aiInsights, repoFullName);
+      // Create final report with smart caching context
+      const report = this.createFinalReport(detailedAnalysis, aiInsights, repoFullName, cachedRepoData);
       
       // Cleanup
       await this.cleanup();
       
-      console.log('✅ OPTIMIZED ANALYSIS COMPLETE:', {
+      console.log('✅ SMART ANALYSIS COMPLETE:', {
         overallScore: report.summary.overallScore,
         technicalDebtHours: report.detailedAnalysis.technicalDebt.hours,
-        immediateActions: report.summary.recommendedActions.length
+        immediateActions: report.summary.recommendedActions.length,
+        usedSmartCache: !!cachedRepoData
       });
 
       return report;
     } catch (error) {
-      console.error('❌ Optimized analysis failed:', error);
+      console.error('❌ Smart analysis failed:', error);
       await this.cleanup();
       throw error;
     }
@@ -539,7 +551,7 @@ class RealCodeQualityEngine {
     return files;
   }
 
-  synthesizeResults(eslint, duplicates, complexity, typescript, fileAnalysis) {
+  synthesizeResults(eslint, duplicates, complexity, typescript, fileAnalysis, cachedRepoData = null) {
     // Calculate overall score
     let score = 100;
     score -= Math.min(50, eslint.totalErrors * 3); // Max 50 points for errors
@@ -559,6 +571,16 @@ class RealCodeQualityEngine {
     const totalDebtHours = eslintDebt + duplicateDebt + complexityDebt + typescriptDebt;
     const debtCost = `$${Math.round(totalDebtHours * 100)}`;
 
+    // Add smart cache context to analysis
+    const smartCacheContext = cachedRepoData ? {
+      repoSize: cachedRepoData.size,
+      language: cachedRepoData.language,
+      stars: cachedRepoData.stargazers_count,
+      forks: cachedRepoData.forks_count,
+      isPrivate: cachedRepoData.private,
+      lastUpdated: cachedRepoData.updated_at
+    } : null;
+
     return {
       overallScore,
       maintainabilityIndex: overallScore,
@@ -576,15 +598,17 @@ class RealCodeQualityEngine {
       duplicateCode: duplicates,
       complexity,
       typescript,
-      fileAnalysis
+      fileAnalysis,
+      smartCacheContext // Include cache context for AI insights
     };
   }
 
-  async generateOpenAIInsights(analysisData, repoName) {
-    console.log('🧠 Generating OpenAI insights (optimized)...');
+  async generateOpenAIInsights(analysisData, repoName, cachedRepoData = null) {
+    console.log('🧠 Generating OpenAI insights with smart context...');
     
     try {
-      const prompt = `Analyze this REAL code quality data for repository "${repoName}":
+      // Enhanced prompt with cached repo context
+      let prompt = `Analyze this REAL code quality data for repository "${repoName}":
 
 ESLINT ANALYSIS:
 - Total Files: ${analysisData.eslint.totalFiles}
@@ -605,11 +629,27 @@ TYPESCRIPT:
 
 TECHNICAL DEBT:
 - Total Hours: ${analysisData.technicalDebt.hours}
-- Cost: ${analysisData.technicalDebt.cost}
+- Cost: ${analysisData.technicalDebt.cost}`;
+
+      // Add smart cache context if available
+      if (cachedRepoData) {
+        prompt += `
+
+SMART CACHE CONTEXT:
+- Repository Size: ${cachedRepoData.size} KB
+- Primary Language: ${cachedRepoData.language || 'Unknown'}
+- Stars: ${cachedRepoData.stargazers_count}
+- Forks: ${cachedRepoData.forks_count}
+- Type: ${cachedRepoData.private ? 'Private' : 'Public'}
+- Description: ${cachedRepoData.description || 'No description'}
+- Last Updated: ${cachedRepoData.updated_at}`;
+      }
+
+      prompt += `
 
 Provide specific, actionable insights in JSON format:
 {
-  "executiveSummary": "Brief summary of findings",
+  "executiveSummary": "Brief summary of findings with smart context",
   "criticalIssues": ["List of most critical issues"],
   "quickWins": ["Easy fixes that provide immediate value"],
   "recommendations": ["Specific improvement recommendations"],
@@ -621,7 +661,7 @@ Provide specific, actionable insights in JSON format:
         messages: [
           {
             role: 'system',
-            content: 'You are a senior software architect analyzing real code quality data. Provide specific, actionable insights. Return valid JSON only.'
+            content: 'You are a senior software architect analyzing real code quality data with smart caching context. Provide specific, actionable insights. Return valid JSON only.'
           },
           {
             role: 'user',
@@ -647,7 +687,7 @@ Provide specific, actionable insights in JSON format:
     }
   }
 
-  createFinalReport(detailedAnalysis, aiInsights, repoName) {
+  createFinalReport(detailedAnalysis, aiInsights, repoName, cachedRepoData = null) {
     const immediate = [];
     const shortTerm = [];
     const longTerm = [];
@@ -674,6 +714,14 @@ Provide specific, actionable insights in JSON format:
     longTerm.push('Implement automated refactoring tools');
     longTerm.push('Establish code review guidelines');
 
+    // Enhanced executive summary with smart cache context
+    let executiveSummary = aiInsights?.executiveSummary || 
+      `Analysis of ${repoName}: Overall score ${detailedAnalysis.overallScore}/100 with ${detailedAnalysis.technicalDebt.hours} hours of technical debt.`;
+
+    if (cachedRepoData) {
+      executiveSummary += ` Repository context: ${cachedRepoData.language || 'Unknown'} project with ${cachedRepoData.stargazers_count} stars, last updated ${new Date(cachedRepoData.updated_at).toLocaleDateString()}.`;
+    }
+
     return {
       summary: {
         overallScore: detailedAnalysis.overallScore,
@@ -685,14 +733,15 @@ Provide specific, actionable insights in JSON format:
         recommendedActions: aiInsights?.recommendations || immediate.concat(shortTerm).slice(0, 5)
       },
       detailedAnalysis,
-      aiInsights: aiInsights?.executiveSummary || `Analysis of ${repoName}: Overall score ${detailedAnalysis.overallScore}/100 with ${detailedAnalysis.technicalDebt.hours} hours of technical debt.`,
+      aiInsights: executiveSummary,
       actionPlan: {
         immediate,
         shortTerm,
         longTerm
       },
       estimatedValue: aiInsights?.estimatedValue || `Save ${detailedAnalysis.technicalDebt.hours} hours of technical debt = ${detailedAnalysis.technicalDebt.cost} in development efficiency`,
-      generatedAt: new Date().toISOString()
+      generatedAt: new Date().toISOString(),
+      smartCacheUsed: !!cachedRepoData
     };
   }
 

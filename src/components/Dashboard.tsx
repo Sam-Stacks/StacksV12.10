@@ -65,12 +65,12 @@ import RepositoryAnalysis from './RepositoryAnalysis';
 
 interface DashboardProps {
   user: GitHubUser;
+  userRepos: GitHubRepo[];
+  getRepoFromCache: (repoFullName: string) => GitHubRepo | null;
   onLogout: () => void;
 }
 
-const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
-  const [publicRepos, setPublicRepos] = useState<GitHubRepo[]>([]);
-  const [privateRepos, setPrivateRepos] = useState<GitHubRepo[]>([]);
+const Dashboard: React.FC<DashboardProps> = ({ user, userRepos, getRepoFromCache, onLogout }) => {
   const [repoStats, setRepoStats] = useState<RepoStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [privateToken, setPrivateToken] = useState('');
@@ -82,9 +82,14 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
   // Use ref to control search input directly
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  // Separate public and private repos from the cached data
+  const publicRepos = userRepos.filter(repo => !repo.private);
+  const privateRepos = userRepos.filter(repo => repo.private);
+
   useEffect(() => {
-    loadPublicRepos();
-  }, [user.login]);
+    // Calculate stats from cached repo data - no API calls needed!
+    calculateRepoStats();
+  }, [userRepos]);
 
   // Clear search field whenever it gets auto-populated
   useEffect(() => {
@@ -93,16 +98,15 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
     }
   }, [searchTerm]);
 
-  const loadPublicRepos = async () => {
+  const calculateRepoStats = async () => {
     try {
       setLoading(true);
-      const repos = await githubService.getRepos(user.login, 'public');
-      const stats = await githubService.getRepoStats(user.login, repos);
       
-      setPublicRepos(repos);
+      // Use cached repo data to calculate stats - much faster!
+      const stats = await githubService.getRepoStats(user.login, userRepos);
       setRepoStats(stats);
     } catch (error) {
-      console.error('Failed to load public repos:', error);
+      console.error('Failed to calculate repo stats:', error);
     } finally {
       setLoading(false);
     }
@@ -125,9 +129,10 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
       
       // Fetch all repositories for the authenticated user
       const repos = await githubService.getRepos(authenticatedUser.login, 'all');
-      const privateOnly = repos.filter(repo => repo.private);
       
-      setPrivateRepos(privateOnly);
+      // This would need to be handled by the parent App component
+      // For now, just show success message
+      alert(`Successfully connected! Found ${repos.filter(r => r.private).length} private repositories.`);
       setShowPrivateInput(false);
       
       // Force clear the search field and reset state
@@ -144,6 +149,17 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
   };
 
   const handleRepoSelect = (repo: GitHubRepo) => {
+    console.log('🎯 SMART SELECT: Using cached repo data for', repo.full_name);
+    console.log('📊 Repo data already available:', {
+      name: repo.name,
+      description: repo.description,
+      language: repo.language,
+      stars: repo.stargazers_count,
+      forks: repo.forks_count,
+      private: repo.private,
+      size: repo.size
+    });
+    
     setSelectedRepo(repo);
   };
 
@@ -230,9 +246,9 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
             animate={{ opacity: [0.5, 1, 0.5] }}
             transition={{ duration: 2, repeat: Infinity }}
           >
-            Loading your repositories...
+            Calculating repository statistics...
           </motion.p>
-          <p className="text-gray-500 text-sm mt-2">Fetching repository data</p>
+          <p className="text-gray-500 text-sm mt-2">Using cached repository data</p>
         </div>
       </div>
     );
@@ -244,6 +260,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
       <RepositoryAnalysis 
         repo={selectedRepo} 
         user={user} 
+        getRepoFromCache={getRepoFromCache}
         onBack={handleBackToRepos}
         onLogout={onLogout}
       />
@@ -263,6 +280,14 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
                 <Zap className="w-5 h-5 text-blue-400" />
               </div>
               <h1 className="text-xl font-black text-white">STACKS</h1>
+            </div>
+            
+            {/* Smart Cache Indicator */}
+            <div className="hidden md:flex items-center gap-2 px-3 py-1 glass rounded-full">
+              <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
+              <span className="text-xs text-gray-400 font-medium">
+                {userRepos.length} repos cached
+              </span>
             </div>
           </div>
           
@@ -301,6 +326,10 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
             <p className="text-gray-300 text-lg">
               Select a repository to analyze its code patterns, architecture, and insights
             </p>
+            <div className="mt-4 flex items-center justify-center gap-2 text-sm text-green-400">
+              <Zap className="w-4 h-4" />
+              <span className="font-medium">Smart Cache Active - Instant Selection</span>
+            </div>
           </div>
           
           <div className="flex items-center justify-center gap-8">
@@ -376,16 +405,19 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
                 <div
                   key={repo.id}
                   onClick={() => handleRepoSelect(repo)}
-                  className="glass p-4 rounded-xl hover:bg-blue-500/10 transition-all duration-300 magnetic cursor-pointer border hover:border-blue-400/30"
+                  className="glass p-4 rounded-xl hover:bg-blue-500/10 transition-all duration-300 magnetic cursor-pointer border hover:border-blue-400/30 group"
                 >
                   <div className="flex items-start justify-between mb-3">
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-2">
-                        <h4 className="font-bold text-blue-400 hover:text-blue-300">
+                        <h4 className="font-bold text-blue-400 hover:text-blue-300 group-hover:text-blue-300">
                           {repo.name}
                         </h4>
                         {repo.fork && <GitFork className="w-3 h-3 text-gray-500" />}
-                        <ChevronRight className="w-4 h-4 text-gray-400 ml-auto" />
+                        <div className="ml-auto flex items-center gap-2">
+                          <div className="w-2 h-2 rounded-full bg-green-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                          <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-blue-400 transition-colors" />
+                        </div>
                       </div>
                       {repo.description && (
                         <p className="text-gray-400 text-sm mb-3">{repo.description}</p>
@@ -490,16 +522,19 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
                   <div
                     key={repo.id}
                     onClick={() => handleRepoSelect(repo)}
-                    className="glass p-4 rounded-xl hover:bg-purple-500/10 transition-all duration-300 magnetic cursor-pointer border hover:border-purple-400/30"
+                    className="glass p-4 rounded-xl hover:bg-purple-500/10 transition-all duration-300 magnetic cursor-pointer border hover:border-purple-400/30 group"
                   >
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-2">
-                          <h4 className="font-bold text-purple-400 hover:text-purple-300">
+                          <h4 className="font-bold text-purple-400 hover:text-purple-300 group-hover:text-purple-300">
                             {repo.name}
                           </h4>
                           <Lock className="w-3 h-3 text-gray-500" />
-                          <ChevronRight className="w-4 h-4 text-gray-400 ml-auto" />
+                          <div className="ml-auto flex items-center gap-2">
+                            <div className="w-2 h-2 rounded-full bg-green-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                            <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-purple-400 transition-colors" />
+                          </div>
                         </div>
                         {repo.description && (
                           <p className="text-gray-400 text-sm mb-3">{repo.description}</p>

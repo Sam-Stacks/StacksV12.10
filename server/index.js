@@ -12,15 +12,21 @@ app.use(express.json());
 
 // Health check endpoint
 app.get('/health', (req, res) => {
-  res.json({ status: 'OK', message: 'Real Code Quality Analysis Server Running' });
+  res.json({ status: 'OK', message: 'Smart Code Quality Analysis Server Running' });
 });
 
-// Main analysis endpoint
+// Main analysis endpoint with smart caching support
 app.post('/api/analyze', async (req, res) => {
-  console.log('🚀 RECEIVED ANALYSIS REQUEST:', req.body);
+  console.log('🚀 RECEIVED SMART ANALYSIS REQUEST:', {
+    repoFullName: req.body.repoFullName,
+    hasRepoData: !!req.body.repoData,
+    useCache: req.body.useCache,
+    hasGithubToken: !!req.body.githubToken,
+    hasOpenaiKey: !!req.body.openaiKey
+  });
   
   try {
-    const { repoFullName, githubToken, openaiKey } = req.body;
+    const { repoFullName, repoData, githubToken, openaiKey, useCache } = req.body;
     
     if (!repoFullName) {
       return res.status(400).json({ 
@@ -28,25 +34,38 @@ app.post('/api/analyze', async (req, res) => {
       });
     }
 
-    console.log(`🔍 Starting REAL analysis for ${repoFullName}...`);
+    if (useCache && repoData) {
+      console.log('🎯 SMART CACHE: Using provided repository data');
+      console.log('📊 Cached repo metadata:', {
+        name: repoData.name,
+        language: repoData.language,
+        size: repoData.size,
+        stars: repoData.stargazers_count,
+        private: repoData.private
+      });
+    }
+
+    console.log(`🔍 Starting SMART analysis for ${repoFullName}...`);
     
-    // Run the real code quality analysis
+    // Run the real code quality analysis with smart caching
     const analysisResult = await realCodeQualityEngine.performCompleteAnalysis(
       repoFullName,
       githubToken,
-      openaiKey
+      openaiKey,
+      repoData // Pass cached repo data
     );
 
-    console.log('✅ REAL ANALYSIS COMPLETE:', {
+    console.log('✅ SMART ANALYSIS COMPLETE:', {
       overallScore: analysisResult.summary.overallScore,
       eslintIssues: analysisResult.detailedAnalysis.eslint.totalErrors + analysisResult.detailedAnalysis.eslint.totalWarnings,
       duplicatePercentage: analysisResult.detailedAnalysis.duplicateCode.percentage,
-      technicalDebtHours: analysisResult.detailedAnalysis.technicalDebt.hours
+      technicalDebtHours: analysisResult.detailedAnalysis.technicalDebt.hours,
+      usedCache: useCache && !!repoData
     });
 
     res.json(analysisResult);
   } catch (error) {
-    console.error('❌ ANALYSIS FAILED:', error);
+    console.error('❌ SMART ANALYSIS FAILED:', error);
     res.status(500).json({ 
       error: 'Analysis failed', 
       message: error.message,
@@ -55,9 +74,13 @@ app.post('/api/analyze', async (req, res) => {
   }
 });
 
-// NEW: AI Recommendations endpoint
+// AI Recommendations endpoint with smart caching support
 app.post('/api/recommendations', async (req, res) => {
-  console.log('🧠 RECEIVED RECOMMENDATIONS REQUEST:', req.body);
+  console.log('🧠 RECEIVED SMART RECOMMENDATIONS REQUEST:', {
+    hasAnalysisData: !!req.body.analysisData,
+    repoName: req.body.repoName,
+    hasOpenaiKey: !!req.body.openaiKey
+  });
   
   try {
     const { analysisData, repoName, repoDescription, openaiKey } = req.body;
@@ -68,7 +91,7 @@ app.post('/api/recommendations', async (req, res) => {
       });
     }
 
-    console.log(`💡 Generating recommendations for ${repoName}...`);
+    console.log(`💡 Generating smart recommendations for ${repoName}...`);
     
     // Set OpenAI key if provided
     if (openaiKey) {
@@ -82,7 +105,7 @@ app.post('/api/recommendations', async (req, res) => {
       repoDescription
     );
 
-    console.log('✅ RECOMMENDATIONS GENERATED:', {
+    console.log('✅ SMART RECOMMENDATIONS GENERATED:', {
       toolRecommendations: recommendations.toolRecommendations?.length || 0,
       frameworkSuggestions: recommendations.frameworkSuggestions?.length || 0,
       alternativeIdeas: recommendations.alternativeIdeas?.length || 0,
@@ -92,7 +115,7 @@ app.post('/api/recommendations', async (req, res) => {
 
     res.json(recommendations);
   } catch (error) {
-    console.error('❌ RECOMMENDATIONS FAILED:', error);
+    console.error('❌ SMART RECOMMENDATIONS FAILED:', error);
     res.status(500).json({ 
       error: 'Recommendations generation failed', 
       message: error.message,
@@ -103,8 +126,9 @@ app.post('/api/recommendations', async (req, res) => {
 
 // Start server
 app.listen(PORT, () => {
-  console.log(`🚀 REAL CODE QUALITY SERVER RUNNING ON PORT ${PORT}`);
-  console.log(`📊 Ready to analyze repositories with REAL TOOLS:`);
+  console.log(`🚀 SMART CODE QUALITY SERVER RUNNING ON PORT ${PORT}`);
+  console.log(`📊 Ready to analyze repositories with SMART CACHING:`);
+  console.log(`   • OAuth Repository Data Caching ⚡`);
   console.log(`   • ESLint (Real syntax/style analysis)`);
   console.log(`   • JSCPD (Real duplicate detection)`);
   console.log(`   • TypeScript Compiler (Real type checking)`);
@@ -114,4 +138,9 @@ app.listen(PORT, () => {
   console.log(`🔗 Health check: http://localhost:${PORT}/health`);
   console.log(`🔗 Analysis endpoint: POST http://localhost:${PORT}/api/analyze`);
   console.log(`🔗 Recommendations endpoint: POST http://localhost:${PORT}/api/recommendations`);
+  console.log(`🎯 SMART FEATURES:`);
+  console.log(`   • Uses OAuth repo data to avoid redundant API calls`);
+  console.log(`   • Only fetches file contents when needed for analysis`);
+  console.log(`   • Instant repository selection from cache`);
+  console.log(`   • Optimized performance and reduced rate limiting`);
 });
