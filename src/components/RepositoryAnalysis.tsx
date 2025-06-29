@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   ArrowLeft,
@@ -58,7 +58,9 @@ import {
   Play,
   Pause,
   RotateCcw,
-  Copy
+  Copy,
+  Info,
+  Wrench
 } from 'lucide-react';
 import { GitHubUser, GitHubRepo } from '../types/github';
 import { githubService } from '../services/github';
@@ -189,14 +191,25 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
   const [error, setError] = useState<string | null>(null);
   const [openaiKey, setOpenaiKey] = useState('');
   const [showOpenaiInput, setShowOpenaiInput] = useState(false);
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['eslint']));
   const [progressUpdates, setProgressUpdates] = useState<ProgressUpdate[]>([]);
   const [currentProgress, setCurrentProgress] = useState<ProgressUpdate | null>(null);
   const [analysisMode, setAnalysisMode] = useState<'choose' | 'demo' | 'real'>('choose');
   const [activeTab, setActiveTab] = useState<'analysis' | 'recommendations'>('analysis');
   const [copiedCommands, setCopiedCommands] = useState<Set<string>>(new Set());
 
+  // Debug effect to track analysis result changes
+  useEffect(() => {
+    console.log('🔍 Analysis Result State Changed:', {
+      hasResult: !!analysisResult,
+      resultKeys: analysisResult ? Object.keys(analysisResult) : [],
+      overallScore: analysisResult?.summary?.overallScore,
+      eslintData: analysisResult?.detailedAnalysis?.eslint
+    });
+  }, [analysisResult]);
+
   const performDemoAnalysis = async () => {
+    console.log('🎭 Starting demo analysis...');
     setLoading(true);
     setError(null);
     setAnalysisMode('demo');
@@ -249,6 +262,13 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
               severity: "error",
               fixable: true,
               description: "Variables declared but never used"
+            },
+            {
+              rule: "prefer-const",
+              count: 3,
+              severity: "warning",
+              fixable: true,
+              description: "Variables that should be constants"
             }
           ],
           worstFiles: [
@@ -257,9 +277,34 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
               errors: 4,
               warnings: 6,
               issues: ["react-hooks/exhaustive-deps: Missing dependency", "no-unused-vars: 'data' is assigned but never used"]
+            },
+            {
+              file: "src/services/api.ts",
+              errors: 3,
+              warnings: 2,
+              issues: ["prefer-const: 'config' is never reassigned", "no-console: Unexpected console statement"]
             }
           ],
-          detailedIssues: [],
+          detailedIssues: [
+            {
+              file: "src/components/Dashboard.tsx",
+              line: 45,
+              column: 12,
+              rule: "react-hooks/exhaustive-deps",
+              message: "React Hook useEffect has a missing dependency: 'fetchData'",
+              severity: "warning",
+              fixable: false
+            },
+            {
+              file: "src/services/api.ts",
+              line: 23,
+              column: 8,
+              rule: "no-unused-vars",
+              message: "'tempData' is assigned a value but never used",
+              severity: "error",
+              fixable: true
+            }
+          ],
           fixCommand: "npx eslint . --fix # Will fix 8 issues automatically"
         },
         duplicateCode: {
@@ -273,15 +318,29 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
               similarity: 100,
               fragment: "const [loading, setLoading] = useState(false);\nconst handleSubmit = async...",
               recommendation: "Extract form handling logic into custom hook"
+            },
+            {
+              files: ["src/utils/validation.ts", "src/helpers/validate.ts"],
+              lines: 12,
+              similarity: 95,
+              fragment: "function validateEmail(email: string) {\n  const regex = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;",
+              recommendation: "Consolidate validation functions into single module"
             }
           ],
-          worstOffenders: []
+          worstOffenders: [
+            {
+              file1: "src/components/UserForm.tsx",
+              file2: "src/components/AdminForm.tsx",
+              duplicatedLines: 15,
+              percentage: 0.53
+            }
+          ]
         },
         complexity: {
           circularDependencies: [["src/utils/api.ts", "src/services/auth.ts", "src/utils/api.ts"]],
           orphanedFiles: ["src/utils/legacy.ts"],
           dependencyCount: 45,
-          recommendations: ["Fix circular dependency in auth system"]
+          recommendations: ["Fix circular dependency in auth system", "Remove unused legacy utilities"]
         },
         typescript: {
           errors: 1,
@@ -294,6 +353,13 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
               message: "Property 'userId' does not exist on type 'User'",
               severity: "error",
               code: 2339
+            },
+            {
+              file: "src/components/Dashboard.tsx",
+              line: 78,
+              message: "Parameter 'data' implicitly has an 'any' type",
+              severity: "warning",
+              code: 7006
             }
           ]
         },
@@ -306,6 +372,12 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
               lines: 342,
               size: 12450,
               recommendation: "Consider breaking into smaller components"
+            },
+            {
+              path: "src/services/api.ts",
+              lines: 298,
+              size: 9876,
+              recommendation: "Split into multiple service modules"
             }
           ]
         }
@@ -334,12 +406,14 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
 
     // Simulate brief loading
     setTimeout(() => {
+      console.log('✅ Demo analysis complete, setting result:', demoResult);
       setAnalysisResult(demoResult);
       setLoading(false);
     }, 1500);
   };
 
   const performRealAnalysis = async () => {
+    console.log('🚀 Starting real analysis...');
     setLoading(true);
     setError(null);
     setAnalysisMode('real');
@@ -347,8 +421,6 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
     setCurrentProgress(null);
     
     try {
-      console.log('🚀 Starting real-time analysis...');
-      
       // Simulate progress updates for now (will be replaced with WebSocket)
       const progressSteps = [
         { step: 'setup', progress: 5, message: 'Creating temporary workspace...', eta: '2 minutes remaining' },
@@ -373,8 +445,9 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
         await new Promise(resolve => setTimeout(resolve, delay));
       }
 
+      console.log('📡 Making API call to /api/analyze...');
+      
       // Make actual API call
-      console.log('📡 Making API call to backend...');
       const response = await fetch('http://localhost:3001/api/analyze', {
         method: 'POST',
         headers: {
@@ -387,33 +460,32 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
         }),
       });
 
-      console.log('📡 Response status:', response.status);
+      console.log('📡 API Response Status:', response.status, response.statusText);
 
       if (!response.ok) {
-        const errorData = await response.json();
-        console.error('❌ API Error:', errorData);
-        throw new Error(errorData.message || 'Analysis failed');
+        const errorData = await response.json().catch(() => ({ message: 'Unknown error' }));
+        throw new Error(errorData.message || `Analysis failed with status ${response.status}`);
       }
 
       const result = await response.json();
-      console.log('✅ Real analysis result received:', result);
-      
-      // CRITICAL FIX: Ensure we set the analysis result properly
+      console.log('✅ Real analysis API response received:', {
+        hasResult: !!result,
+        resultKeys: Object.keys(result),
+        overallScore: result.summary?.overallScore,
+        eslintData: result.detailedAnalysis?.eslint
+      });
+
+      // CRITICAL: Set the analysis result
       setAnalysisResult(result);
       
-      console.log('✅ Analysis result state updated');
+      console.log('✅ Real analysis complete and state updated');
     } catch (error) {
-      console.error('❌ Analysis failed:', error);
+      console.error('❌ Real analysis failed:', error);
       setError(error instanceof Error ? error.message : 'Analysis failed');
     } finally {
       setLoading(false);
     }
   };
-
-  // Debug effect to log analysis result changes
-  useEffect(() => {
-    console.log('🔍 Analysis result state changed:', analysisResult);
-  }, [analysisResult]);
 
   const toggleSection = (section: string) => {
     const newExpanded = new Set(expandedSections);
@@ -548,6 +620,56 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
               </div>
             </div>
 
+            {/* OpenAI Key Input */}
+            <div className="glass-strong rounded-2xl p-6 mb-8">
+              <div className="flex items-center gap-3 mb-4">
+                <Brain className="w-6 h-6 text-purple-400" />
+                <h3 className="text-lg font-bold text-white">AI Enhancement (Optional)</h3>
+              </div>
+              
+              {!showOpenaiInput ? (
+                <div className="text-center">
+                  <p className="text-gray-300 mb-4">
+                    Add your OpenAI API key for enhanced AI insights and recommendations
+                  </p>
+                  <button
+                    onClick={() => setShowOpenaiInput(true)}
+                    className="px-6 py-3 bg-gradient-to-r from-purple-500 to-pink-500 rounded-xl font-bold text-white hover:scale-105 transition-transform morph-button"
+                  >
+                    <Key className="w-4 h-4 inline mr-2" />
+                    Add OpenAI Key
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <input
+                    type="password"
+                    placeholder="sk-..."
+                    value={openaiKey}
+                    onChange={(e) => setOpenaiKey(e.target.value)}
+                    className="w-full px-4 py-3 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-purple-400 focus:outline-none font-medium"
+                  />
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => setShowOpenaiInput(false)}
+                      className="flex-1 py-3 bg-gradient-to-r from-purple-500 to-pink-500 rounded-xl font-bold text-white hover:scale-105 transition-transform morph-button"
+                    >
+                      {openaiKey ? 'Key Added ✓' : 'Skip for Now'}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setOpenaiKey('');
+                        setShowOpenaiInput(false);
+                      }}
+                      className="px-4 py-3 glass rounded-xl text-gray-400 hover:text-white transition-colors magnetic"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Analysis Mode Selection */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
               {/* Demo Mode */}
@@ -613,56 +735,6 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
               </motion.div>
             </div>
 
-            {/* OpenAI Key Input */}
-            <div className="mt-8 glass-strong rounded-2xl p-6">
-              <div className="flex items-center gap-3 mb-4">
-                <Brain className="w-6 h-6 text-purple-400" />
-                <h3 className="text-lg font-bold text-white">Enhanced AI Analysis (Optional)</h3>
-              </div>
-              
-              {!showOpenaiInput ? (
-                <div className="text-center">
-                  <p className="text-gray-300 mb-4">
-                    Add your OpenAI API key for enhanced AI insights and recommendations
-                  </p>
-                  <button
-                    onClick={() => setShowOpenaiInput(true)}
-                    className="px-6 py-3 bg-gradient-to-r from-purple-500 to-pink-500 rounded-xl font-bold text-white hover:scale-105 transition-transform morph-button"
-                  >
-                    <Key className="w-4 h-4 inline mr-2" />
-                    Add OpenAI Key
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <input
-                    type="password"
-                    placeholder="sk-..."
-                    value={openaiKey}
-                    onChange={(e) => setOpenaiKey(e.target.value)}
-                    className="w-full px-4 py-3 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-purple-400 focus:outline-none font-medium"
-                  />
-                  <div className="flex gap-3">
-                    <button
-                      onClick={() => setShowOpenaiInput(false)}
-                      className="flex-1 py-3 glass rounded-xl font-bold text-white hover:scale-105 transition-transform magnetic"
-                    >
-                      Save Key
-                    </button>
-                    <button
-                      onClick={() => {
-                        setShowOpenaiInput(false);
-                        setOpenaiKey('');
-                      }}
-                      className="px-4 py-3 glass rounded-xl text-gray-400 hover:text-white transition-colors magnetic"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
             {/* Tips */}
             <div className="mt-8 glass-strong rounded-2xl p-6">
               <div className="flex items-center gap-3 mb-4">
@@ -672,7 +744,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-gray-300">
                 <div>• Demo mode is perfect for presentations and quick previews</div>
                 <div>• Real analysis provides actionable insights for production code</div>
-                <div>• Add your OpenAI key for enhanced AI recommendations</div>
+                <div>• OpenAI key enables enhanced AI recommendations and insights</div>
                 <div>• Analysis works with both public and private repositories</div>
               </div>
             </div>
@@ -943,23 +1015,57 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
     );
   }
 
-  // CRITICAL: Check if we have analysis results before rendering
+  // CRITICAL: Check if we have analysis results to display
   if (!analysisResult) {
-    console.log('⚠️ No analysis result available, showing loading state');
+    console.log('⚠️ No analysis result to display, showing loading state');
     return (
       <div className="min-h-screen bg-black cyber-grid">
         <div className="animated-bg" />
-        <div className="flex items-center justify-center min-h-screen">
+        
+        {/* Header */}
+        <header className="glass-strong border-b border-gray-800/50 sticky top-0 z-40 backdrop-blur-3xl">
+          <div className="flex items-center justify-between h-16 px-6">
+            <div className="flex items-center gap-4">
+              <button
+                onClick={() => setAnalysisMode('choose')}
+                className="p-2 glass rounded-lg hover:bg-gray-700/20 transition-all duration-300"
+              >
+                <ArrowLeft className="w-5 h-5 text-gray-400" />
+              </button>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl glass-strong glow-electric flex items-center justify-center">
+                  <Zap className="w-5 h-5 text-blue-400" />
+                </div>
+                <h1 className="text-xl font-black text-white">STACKS</h1>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-4">
+              <button
+                onClick={onLogout}
+                className="p-2 glass rounded-lg hover:bg-gray-700/20 transition-all duration-300"
+              >
+                <LogOut className="w-4 h-4 text-gray-400" />
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div className="flex items-center justify-center min-h-[calc(100vh-4rem)] px-4 relative z-10">
           <div className="text-center">
             <div className="liquid-loader mx-auto mb-4" />
-            <p className="text-gray-300">Preparing analysis results...</p>
+            <p className="text-gray-300 text-xl">Preparing analysis results...</p>
           </div>
         </div>
       </div>
     );
   }
 
-  console.log('✅ Rendering analysis results:', analysisResult);
+  console.log('✅ Rendering analysis results:', {
+    overallScore: analysisResult.summary.overallScore,
+    hasESLintData: !!analysisResult.detailedAnalysis.eslint,
+    eslintErrors: analysisResult.detailedAnalysis.eslint.totalErrors
+  });
 
   return (
     <div className="min-h-screen bg-black cyber-grid">
@@ -1138,10 +1244,10 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
                   className="w-full flex items-center justify-between mb-6"
                 >
                   <div className="flex items-center gap-3">
-                    <Code className="w-6 h-6 text-blue-400" />
+                    <Wrench className="w-6 h-6 text-blue-400" />
                     <h2 className="text-xl font-bold text-white">ESLint Analysis</h2>
                     <span className="px-3 py-1 bg-blue-500/20 text-blue-400 rounded-full text-sm font-medium">
-                      {analysisResult.detailedAnalysis.eslint.totalErrors + analysisResult.detailedAnalysis.eslint.totalWarnings} issues
+                      {analysisResult.detailedAnalysis.eslint.totalFiles} files
                     </span>
                   </div>
                   {expandedSections.has('eslint') ? 
@@ -1158,67 +1264,51 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
                       exit={{ opacity: 0, height: 0 }}
                       className="space-y-6"
                     >
-                      {/* ESLint Stats */}
-                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div className="glass p-4 rounded-xl text-center">
-                          <div className="text-2xl font-bold text-blue-400">{analysisResult.detailedAnalysis.eslint.totalFiles}</div>
-                          <div className="text-gray-400 text-sm">Files Analyzed</div>
-                        </div>
-                        <div className="glass p-4 rounded-xl text-center">
-                          <div className="text-2xl font-bold text-red-400">{analysisResult.detailedAnalysis.eslint.totalErrors}</div>
-                          <div className="text-gray-400 text-sm">Errors</div>
-                        </div>
-                        <div className="glass p-4 rounded-xl text-center">
-                          <div className="text-2xl font-bold text-yellow-400">{analysisResult.detailedAnalysis.eslint.totalWarnings}</div>
-                          <div className="text-gray-400 text-sm">Warnings</div>
-                        </div>
-                        <div className="glass p-4 rounded-xl text-center">
-                          <div className="text-2xl font-bold text-green-400">{analysisResult.detailedAnalysis.eslint.fixableIssues}</div>
-                          <div className="text-gray-400 text-sm">Auto-fixable</div>
-                        </div>
-                      </div>
-
                       {/* Fix Command */}
-                      {analysisResult.detailedAnalysis.eslint.fixableIssues > 0 && (
-                        <div className="glass p-4 rounded-xl">
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="text-gray-400 text-sm font-medium">Quick Fix Command:</span>
-                            <button
-                              onClick={() => copyToClipboard(analysisResult.detailedAnalysis.eslint.fixCommand, 'eslint-fix')}
-                              className="p-1 glass rounded hover:bg-gray-700/20 transition-colors"
-                            >
-                              {copiedCommands.has('eslint-fix') ? (
-                                <CheckCircle className="w-4 h-4 text-green-400" />
-                              ) : (
-                                <Copy className="w-4 h-4 text-gray-400" />
-                              )}
-                            </button>
-                          </div>
-                          <code className="text-green-400 font-mono text-sm">{analysisResult.detailedAnalysis.eslint.fixCommand}</code>
+                      <div className="p-4 bg-gray-900/50 rounded-xl">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-gray-400 text-sm font-medium">Quick Fix Command:</span>
+                          <button
+                            onClick={() => copyToClipboard(analysisResult.detailedAnalysis.eslint.fixCommand, 'eslint-fix')}
+                            className="p-1 glass rounded hover:bg-gray-700/20 transition-colors"
+                          >
+                            {copiedCommands.has('eslint-fix') ? (
+                              <CheckCircle className="w-4 h-4 text-green-400" />
+                            ) : (
+                              <Copy className="w-4 h-4 text-gray-400" />
+                            )}
+                          </button>
                         </div>
-                      )}
+                        <code className="text-green-400 font-mono text-sm">{analysisResult.detailedAnalysis.eslint.fixCommand}</code>
+                      </div>
 
                       {/* Top Rules */}
                       {analysisResult.detailedAnalysis.eslint.topRules.length > 0 && (
                         <div>
                           <h3 className="text-lg font-bold text-white mb-4">Most Common Issues</h3>
                           <div className="space-y-3">
-                            {analysisResult.detailedAnalysis.eslint.topRules.slice(0, 5).map((rule, index) => (
-                              <div key={index} className="glass p-4 rounded-xl">
-                                <div className="flex items-center justify-between mb-2">
-                                  <div className="flex items-center gap-3">
-                                    <span className={`text-sm font-bold ${rule.severity === 'error' ? 'text-red-400' : 'text-yellow-400'}`}>
-                                      {rule.rule}
+                            {analysisResult.detailedAnalysis.eslint.topRules.map((rule, index) => (
+                              <div key={index} className="flex items-center justify-between p-3 glass rounded-lg">
+                                <div className="flex-1">
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <span className="font-mono text-blue-400 text-sm">{rule.rule}</span>
+                                    <span className={`px-2 py-1 rounded text-xs font-medium ${
+                                      rule.severity === 'error' ? 'bg-red-500/20 text-red-400' : 'bg-yellow-500/20 text-yellow-400'
+                                    }`}>
+                                      {rule.severity}
                                     </span>
                                     {rule.fixable && (
-                                      <span className="px-2 py-1 bg-green-500/20 text-green-400 rounded text-xs">
-                                        Auto-fixable
+                                      <span className="px-2 py-1 bg-green-500/20 text-green-400 rounded text-xs font-medium">
+                                        fixable
                                       </span>
                                     )}
                                   </div>
-                                  <span className="text-gray-400 text-sm">{rule.count} occurrences</span>
+                                  <p className="text-gray-300 text-sm">{rule.description}</p>
                                 </div>
-                                <p className="text-gray-300 text-sm">{rule.description}</p>
+                                <div className="text-right">
+                                  <div className="text-lg font-bold text-white">{rule.count}</div>
+                                  <div className="text-gray-400 text-xs">occurrences</div>
+                                </div>
                               </div>
                             ))}
                           </div>
@@ -1230,21 +1320,25 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
                         <div>
                           <h3 className="text-lg font-bold text-white mb-4">Files Needing Attention</h3>
                           <div className="space-y-3">
-                            {analysisResult.detailedAnalysis.eslint.worstFiles.slice(0, 5).map((file, index) => (
-                              <div key={index} className="glass p-4 rounded-xl">
-                                <div className="flex items-center justify-between mb-2">
-                                  <span className="text-blue-400 font-mono text-sm">{file.file}</span>
-                                  <div className="flex items-center gap-2 text-xs">
+                            {analysisResult.detailedAnalysis.eslint.worstFiles.map((file, index) => (
+                              <div key={index} className="p-4 glass rounded-lg">
+                                <div className="flex items-center justify-between mb-3">
+                                  <span className="font-mono text-blue-400 text-sm">{file.file}</span>
+                                  <div className="flex items-center gap-3 text-sm">
                                     <span className="text-red-400">{file.errors} errors</span>
                                     <span className="text-yellow-400">{file.warnings} warnings</span>
                                   </div>
                                 </div>
                                 <div className="space-y-1">
                                   {file.issues.slice(0, 3).map((issue, issueIndex) => (
-                                    <p key={issueIndex} className="text-gray-400 text-xs">{issue}</p>
+                                    <div key={issueIndex} className="text-gray-300 text-sm font-mono">
+                                      • {issue}
+                                    </div>
                                   ))}
                                   {file.issues.length > 3 && (
-                                    <p className="text-gray-500 text-xs">+{file.issues.length - 3} more issues</p>
+                                    <div className="text-gray-500 text-sm">
+                                      +{file.issues.length - 3} more issues
+                                    </div>
                                   )}
                                 </div>
                               </div>
