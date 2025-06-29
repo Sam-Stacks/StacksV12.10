@@ -2,7 +2,6 @@ import { spawn } from 'child_process';
 import { promises as fs } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import simpleGit from 'simple-git';
 import { ESLint } from 'eslint';
 import { glob } from 'glob';
 import OpenAI from 'openai';
@@ -44,8 +43,12 @@ class RealCodeQualityEngine {
       
       console.log(`📁 Created temp directory: ${this.tempDir}`);
       
-      // Clone repository with shallow clone for speed
-      await this.cloneRepository(repoFullName, githubToken);
+      // SMART OPTIMIZATION: Fetch files directly via GitHub API instead of cloning
+      const sourceFiles = await this.fetchRepositoryFiles(repoFullName, githubToken);
+      console.log(`📥 Fetched ${sourceFiles.length} files via GitHub API (no cloning needed)`);
+      
+      // Write files to temp directory for tool analysis
+      await this.writeFilesToTemp(sourceFiles);
       
       console.log('🔧 RUNNING OPTIMIZED TOOLS IN PARALLEL...');
       
@@ -113,7 +116,8 @@ class RealCodeQualityEngine {
         overallScore: report.summary.overallScore,
         technicalDebtHours: report.detailedAnalysis.technicalDebt.hours,
         immediateActions: report.summary.recommendedActions.length,
-        usedSmartCache: !!cachedRepoData
+        usedSmartCache: !!cachedRepoData,
+        skippedCloning: true
       });
 
       return report;
@@ -124,27 +128,105 @@ class RealCodeQualityEngine {
     }
   }
 
-  async cloneRepository(repoFullName, githubToken) {
-    console.log(`📥 Cloning repository: ${repoFullName} (shallow clone for speed)`);
+  // NEW: Direct GitHub API file fetching (replaces git cloning)
+  async fetchRepositoryFiles(repoFullName, githubToken) {
+    console.log(`📥 Fetching files directly from GitHub API for ${repoFullName}...`);
     
     try {
-      const git = simpleGit();
+      const headers = {
+        'Accept': 'application/vnd.github.v3+json',
+      };
       
-      // Construct clone URL with token if provided
-      let cloneUrl;
       if (githubToken) {
-        cloneUrl = `https://${githubToken}@github.com/${repoFullName}.git`;
-      } else {
-        cloneUrl = `https://github.com/${repoFullName}.git`;
+        headers.Authorization = `token ${githubToken}`;
       }
+
+      // Get repository tree (all files)
+      const treeResponse = await fetch(
+        `https://api.github.com/repos/${repoFullName}/git/trees/HEAD?recursive=1`,
+        { headers }
+      );
+
+      if (!treeResponse.ok) {
+        throw new Error(`Failed to fetch repository tree: ${treeResponse.statusText}`);
+      }
+
+      const treeData = await treeResponse.json();
       
-      // Use shallow clone for speed (only latest commit)
-      await git.clone(cloneUrl, this.repoPath, ['--depth', '1', '--single-branch']);
-      console.log(`✅ Repository cloned to: ${this.repoPath}`);
+      // Filter for source code files only
+      const sourceFiles = treeData.tree.filter((item) => {
+        const path = item.path.toLowerCase();
+        const isSourceFile = /\.(js|jsx|ts|tsx|vue|svelte|py|java|cpp|c|go|rs|rb|php|cs|swift|kt|scala|clj|hs|ml|r|dart)$/.test(path);
+        const isConfigFile = /\.(json|yaml|yml|toml|ini|cfg|conf|config|env|dockerfile|makefile)$/.test(path);
+        const isDocFile = /\.(md|txt|rst|adoc)$/.test(path);
+        const isPackageFile = /(package\.json|requirements\.txt|cargo\.toml|pom\.xml|build\.gradle|composer\.json|gemfile|setup\.py)$/i.test(path);
+        
+        return (isSourceFile || isConfigFile || isDocFile || isPackageFile) && 
+               item.type === 'blob' && 
+               item.size < 500000 && // Skip very large files
+               !path.includes('node_modules') &&
+               !path.includes('.git') &&
+               !path.includes('dist/') &&
+               !path.includes('build/');
+      });
+
+      console.log(`🔍 Found ${sourceFiles.length} relevant files to analyze`);
+
+      // Fetch content for source files (limit to prevent rate limits)
+      const filesToFetch = sourceFiles.slice(0, 50); // Limit for performance
+      const files = [];
+      
+      for (const file of filesToFetch) {
+        try {
+          const contentResponse = await fetch(
+            `https://api.github.com/repos/${repoFullName}/contents/${file.path}`,
+            { headers }
+          );
+
+          if (contentResponse.ok) {
+            const contentData = await contentResponse.json();
+            if (contentData.content && contentData.encoding === 'base64') {
+              const content = atob(contentData.content);
+              files.push({
+                path: file.path,
+                content: content,
+                size: file.size
+              });
+            }
+          }
+        } catch (error) {
+          console.warn(`⚠️ Failed to fetch content for ${file.path}:`, error.message);
+        }
+      }
+
+      console.log(`✅ Successfully fetched ${files.length} files via GitHub API`);
+      return files;
     } catch (error) {
-      console.error('❌ Failed to clone repository:', error);
-      throw new Error(`Failed to clone repository: ${error.message}`);
+      console.error('❌ Failed to fetch repository files:', error);
+      throw new Error(`Failed to fetch repository files: ${error.message}`);
     }
+  }
+
+  // NEW: Write fetched files to temp directory
+  async writeFilesToTemp(files) {
+    console.log('📝 Writing files to temporary directory for tool analysis...');
+    
+    for (const file of files) {
+      try {
+        const filePath = path.join(this.repoPath, file.path);
+        const dirPath = path.dirname(filePath);
+        
+        // Create directory structure
+        await fs.mkdir(dirPath, { recursive: true });
+        
+        // Write file content
+        await fs.writeFile(filePath, file.content, 'utf8');
+      } catch (error) {
+        console.warn(`⚠️ Failed to write file ${file.path}:`, error.message);
+      }
+    }
+    
+    console.log(`✅ Files written to ${this.repoPath}`);
   }
 
   async runOptimizedESLint() {
@@ -741,7 +823,12 @@ Provide specific, actionable insights in JSON format:
       },
       estimatedValue: aiInsights?.estimatedValue || `Save ${detailedAnalysis.technicalDebt.hours} hours of technical debt = ${detailedAnalysis.technicalDebt.cost} in development efficiency`,
       generatedAt: new Date().toISOString(),
-      smartCacheUsed: !!cachedRepoData
+      smartCacheUsed: !!cachedRepoData,
+      optimizations: {
+        skippedCloning: true,
+        usedGitHubAPI: true,
+        filesAnalyzed: detailedAnalysis.fileAnalysis.totalFiles
+      }
     };
   }
 
