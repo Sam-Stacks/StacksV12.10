@@ -1,8 +1,11 @@
 import js from '@eslint/js';
-import globals from 'globals';
+import { createRequire } from 'module';
 import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
+
+const require = createRequire(import.meta.url);
+const globals = require('globals');
 
 export default tseslint.config(
   {
