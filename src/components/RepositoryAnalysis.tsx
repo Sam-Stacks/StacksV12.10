@@ -25,11 +25,14 @@ import {
   Key,
   Info
 } from 'lucide-react';
-import { GitHubRepo } from '../types/github';
+import { GitHubRepo, GitHubUser } from '../types/github';
+import { githubService } from '../services/github';
 import AIRecommendations from './AIRecommendations';
 
 interface RepositoryAnalysisProps {
   repo: GitHubRepo;
+  user: GitHubUser;
+  getRepoFromCache: (repoFullName: string) => GitHubRepo | null;
   onBack: () => void;
   onLogout: () => void;
 }
@@ -130,6 +133,8 @@ interface AnalysisData {
 
 const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
   repo,
+  user,
+  getRepoFromCache,
   onBack,
   onLogout
 }) => {
@@ -141,7 +146,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
   const [openaiKey, setOpenaiKey] = useState('');
   const [showSettings, setShowSettings] = useState(false);
 
-  // Smart analysis using cached repo data
+  // Smart analysis using cached repo data AND the stored GitHub token
   const startAnalysis = async () => {
     setLoading(true);
     setError(null);
@@ -156,6 +161,16 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
         private: repo.private
       });
 
+      // Get the stored GitHub token from the service
+      const storedToken = githubService.getToken();
+      const tokenToUse = githubToken || storedToken;
+
+      if (!tokenToUse && repo.private) {
+        throw new Error('This private repository requires a GitHub Personal Access Token. Please add your token in the settings above.');
+      }
+
+      console.log('🔑 Using GitHub token:', tokenToUse ? 'Yes (authenticated)' : 'No (public only)');
+
       // Send analysis request with cached repo data + tokens
       const response = await fetch('http://localhost:3001/api/analyze', {
         method: 'POST',
@@ -165,7 +180,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
         body: JSON.stringify({
           repoFullName: repo.full_name,
           repoData: repo, // Send cached repo data
-          githubToken: githubToken || null,
+          githubToken: tokenToUse, // Use stored or manually entered token
           openaiKey: openaiKey || null,
           useCache: true // Flag to indicate we're using cached data
         }),
@@ -209,6 +224,14 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
       }
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Save token to the GitHub service when user enters it
+  const handleTokenSave = () => {
+    if (githubToken.trim()) {
+      githubService.setToken(githubToken.trim());
+      console.log('🔑 GitHub token saved to service');
     }
   };
 
@@ -321,13 +344,21 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                     <label className="block text-sm font-medium text-gray-300 mb-2">
                       GitHub Token (for private repos & higher rate limits)
                     </label>
-                    <input
-                      type="password"
-                      placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
-                      value={githubToken}
-                      onChange={(e) => setGithubToken(e.target.value)}
-                      className="w-full px-3 py-2 glass rounded-lg text-white placeholder-gray-400 text-sm"
-                    />
+                    <div className="flex gap-2">
+                      <input
+                        type="password"
+                        placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+                        value={githubToken}
+                        onChange={(e) => setGithubToken(e.target.value)}
+                        className="flex-1 px-3 py-2 glass rounded-lg text-white placeholder-gray-400 text-sm"
+                      />
+                      <button
+                        onClick={handleTokenSave}
+                        className="px-3 py-2 bg-blue-500 rounded-lg text-white text-sm font-medium hover:bg-blue-600 transition-colors"
+                      >
+                        Save
+                      </button>
+                    </div>
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-300 mb-2">
@@ -500,6 +531,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                     <ol className="list-decimal list-inside space-y-1 text-gray-400">
                       <li>Click "Configure API Keys" above</li>
                       <li>Add your GitHub Personal Access Token</li>
+                      <li>Click "Save" to store the token</li>
                       <li>Retry the analysis</li>
                     </ol>
                   </div>
