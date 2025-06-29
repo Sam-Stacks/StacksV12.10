@@ -67,6 +67,13 @@ interface AnalysisData {
       totalErrors: number;
       totalWarnings: number;
       fixableIssues: number;
+      ruleBreakdown: {
+        security: number;
+        accessibility: number;
+        performance: number;
+        typescript: number;
+        other: number;
+      };
       topRules: Array<{
         rule: string;
         count: number;
@@ -519,13 +526,27 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                         <div className="text-lg font-bold text-white">{analysisData.detailedAnalysis.technicalDebt.hours}h</div>
                         <div className="text-gray-400 text-sm">Technical Debt</div>
                       </div>
-                      <div className="glass p-4 rounded-xl text-center">
+                    <div className="glass p-4 rounded-xl text-center">
                         <CheckCircle className="w-6 h-6 text-green-400 mx-auto mb-2" />
                         <div className="text-lg font-bold text-white">{analysisData.detailedAnalysis.eslint.fixableIssues}</div>
                         <div className="text-gray-400 text-sm">Auto-fixable</div>
-                      </div>
                     </div>
                   </div>
+                </div>
+
+                {/* Lint Issue Categories */}
+                <div className="glass-strong rounded-2xl p-6">
+                  <div className="flex items-center gap-3 mb-4">
+                    <Code className="w-5 h-5 text-blue-400" />
+                    <h3 className="text-lg font-bold text-white">Lint Categories</h3>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-sm text-gray-300">
+                    <div>Security: {analysisData.detailedAnalysis.eslint.ruleBreakdown.security}</div>
+                    <div>Accessibility: {analysisData.detailedAnalysis.eslint.ruleBreakdown.accessibility}</div>
+                    <div>Performance: {analysisData.detailedAnalysis.eslint.ruleBreakdown.performance}</div>
+                    <div>TypeScript: {analysisData.detailedAnalysis.eslint.ruleBreakdown.typescript}</div>
+                  </div>
+                </div>
 
                   {/* Critical Issues */}
                   {analysisData.summary.criticalIssues.length > 0 && (

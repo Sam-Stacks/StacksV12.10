@@ -54,7 +54,7 @@ class RealCodeQualityEngine {
       
       // Run all real tools in parallel with timeout protection
       const analysisPromises = [
-        this.runOptimizedESLint(),
+        this.runESLintAnalysis(),
         this.runOptimizedJSCPD(),
         this.runOptimizedMadge(),
         this.runOptimizedTypeScriptCheck(),
@@ -365,6 +365,44 @@ class RealCodeQualityEngine {
     }
   }
 
+  // Enhanced ESLint analysis with rule categorization and scoring
+  async runESLintAnalysis() {
+    console.log('🔧 Running ESLint analysis with enhanced rules...');
+
+    try {
+      const eslint = new ESLint({
+        baseConfig: this.enhancedESLintConfig(),
+        useEslintrc: false,
+        cwd: this.repoPath
+      });
+
+      const files = await glob('**/*.{js,jsx,ts,tsx}', {
+        cwd: this.repoPath,
+        ignore: ['**/node_modules/**', '**/dist/**', '**/build/**', '**/.git/**'],
+        maxDepth: 5
+      });
+
+      const filesToAnalyze = files.slice(0, 50);
+      console.log(`🔍 Analyzing ${filesToAnalyze.length} files (enhanced)`);
+
+      const results = await Promise.race([
+        eslint.lintFiles(filesToAnalyze),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('ESLint timeout')), 20000)
+        )
+      ]);
+
+      const processed = this.processESLintResults(results);
+      processed.qualityScore = this.calculateCodeQualityScore(processed);
+      processed.fixCommand = `npx eslint . --fix${processed.fixableIssues > 0 ? ` # Will fix ${processed.fixableIssues} issues automatically` : ''}`;
+
+      return processed;
+    } catch (error) {
+      console.error('ESLint analysis failed:', error);
+      return this.getEmptyESLintResults();
+    }
+  }
+
   async runOptimizedJSCPD() {
     console.log('🔍 Running OPTIMIZED JSCPD duplicate detection...');
     
@@ -634,10 +672,8 @@ class RealCodeQualityEngine {
   }
 
   synthesizeResults(eslint, duplicates, complexity, typescript, fileAnalysis, cachedRepoData = null) {
-    // Calculate overall score
-    let score = 100;
-    score -= Math.min(50, eslint.totalErrors * 3); // Max 50 points for errors
-    score -= Math.min(30, eslint.totalWarnings * 1); // Max 30 points for warnings
+    // Calculate overall score using category-based weighting
+    let score = this.calculateCodeQualityScore(eslint);
     score -= Math.min(20, duplicates.percentage * 2); // Max 20 points for duplicates
     score -= Math.min(15, complexity.circularDependencies.length * 5); // Max 15 points for circular deps
     score -= Math.min(10, typescript.errors * 2); // Max 10 points for TS errors
@@ -867,6 +903,122 @@ Provide specific, actionable insights in JSON format:
     });
   }
 
+  enhancedESLintConfig() {
+    return {
+      env: { browser: true, es2021: true, node: true },
+      extends: [
+        'eslint:recommended',
+        'plugin:security/recommended',
+        'plugin:jsx-a11y/recommended',
+        'plugin:import/recommended'
+      ],
+      parser: '@typescript-eslint/parser',
+      parserOptions: {
+        ecmaVersion: 'latest',
+        sourceType: 'module',
+        ecmaFeatures: { jsx: true }
+      },
+      plugins: ['security', 'jsx-a11y', 'react-hooks', 'import', 'unicorn', '@typescript-eslint'],
+      rules: {
+        'no-console': 'warn',
+        'no-unused-vars': 'error',
+        'prefer-const': 'warn',
+        'eqeqeq': 'error',
+        'react-hooks/rules-of-hooks': 'error',
+        'react-hooks/exhaustive-deps': 'warn',
+        'unicorn/prefer-query-selector': 'warn',
+        'import/no-unresolved': 'error',
+        '@typescript-eslint/no-unused-vars': 'warn'
+      }
+    };
+  }
+
+  categorizeRule(rule) {
+    if (!rule) return 'other';
+    if (rule.startsWith('security') || rule.includes('no-eval')) return 'security';
+    if (rule.startsWith('jsx-a11y')) return 'accessibility';
+    if (rule.startsWith('unicorn') || rule.startsWith('import')) return 'performance';
+    if (rule.startsWith('@typescript-eslint')) return 'typescript';
+    return 'other';
+  }
+
+  processESLintResults(results) {
+    let totalErrors = 0;
+    let totalWarnings = 0;
+    let fixableIssues = 0;
+    const ruleFrequency = new Map();
+    const issuesByFile = {};
+    const ruleBreakdown = { security: 0, accessibility: 0, performance: 0, typescript: 0, other: 0 };
+    const worstFiles = [];
+
+    for (const result of results) {
+      const fileErrors = result.errorCount || 0;
+      const fileWarnings = result.warningCount || 0;
+      totalErrors += fileErrors;
+      totalWarnings += fileWarnings;
+      fixableIssues += (result.fixableErrorCount || 0) + (result.fixableWarningCount || 0);
+
+      if (fileErrors > 0 || fileWarnings > 0) {
+        const issues = [];
+        for (const msg of result.messages) {
+          const severity = msg.severity === 2 ? 'error' : 'warning';
+          const category = this.categorizeRule(msg.ruleId);
+          ruleBreakdown[category]++;
+          ruleFrequency.set(msg.ruleId, (ruleFrequency.get(msg.ruleId) || 0) + 1);
+          issues.push({
+            line: msg.line || 0,
+            column: msg.column || 0,
+            rule: msg.ruleId || 'unknown',
+            message: msg.message,
+            severity,
+            category,
+            fixable: !!msg.fix
+          });
+        }
+        issuesByFile[result.filePath.replace(this.repoPath, '')] = issues;
+        worstFiles.push({
+          file: result.filePath.replace(this.repoPath, ''),
+          errors: fileErrors,
+          warnings: fileWarnings,
+          issues: issues.map(i => `${i.rule}: ${i.message}`)
+        });
+      }
+    }
+
+    const topRules = Array.from(ruleFrequency.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10)
+      .map(([rule, count]) => ({
+        rule,
+        count,
+        severity: 'warning',
+        fixable: false,
+        description: this.getESLintRuleDescription(rule)
+      }));
+
+    worstFiles.sort((a, b) => (b.errors + b.warnings) - (a.errors + a.warnings));
+
+    return {
+      totalFiles: results.length,
+      totalErrors,
+      totalWarnings,
+      fixableIssues,
+      topRules,
+      worstFiles: worstFiles.slice(0, 10),
+      issuesByFile,
+      ruleBreakdown
+    };
+  }
+
+  calculateCodeQualityScore(eslintResults) {
+    let score = 100;
+    score -= Math.min(40, eslintResults.totalErrors * 2);
+    score -= Math.min(20, eslintResults.totalWarnings);
+    score -= Math.min(15, eslintResults.ruleBreakdown.security * 3);
+    score -= Math.min(10, eslintResults.ruleBreakdown.accessibility * 2);
+    return Math.max(0, Math.round(score));
+  }
+
   getESLintRuleDescription(rule) {
     const descriptions = {
       'no-unused-vars': 'Variables declared but never used',
@@ -904,6 +1056,9 @@ Provide specific, actionable insights in JSON format:
       topRules: [],
       worstFiles: [],
       detailedIssues: [],
+      issuesByFile: {},
+      ruleBreakdown: { security: 0, accessibility: 0, performance: 0, typescript: 0, other: 0 },
+      qualityScore: 0,
       fixCommand: 'npx eslint . --fix'
     };
   }
