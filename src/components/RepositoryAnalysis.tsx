@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft,
@@ -25,6 +25,15 @@ import {
 } from 'lucide-react';
 import { GitHubRepo } from '../types/github';
 import AIRecommendations from './AIRecommendations';
+
+interface ESLintIssue {
+  file: string;
+  line: number;
+  message: string;
+  rule: string;
+  severity: 'error' | 'warning';
+  fixable: boolean;
+}
 
 interface RepositoryAnalysisProps {
   repo: GitHubRepo;
@@ -56,6 +65,14 @@ interface AnalysisData {
         errors: number;
         warnings: number;
         issues: string[];
+      }>;
+      detailedIssues: Array<{
+        file: string;
+        line: number;
+        message: string;
+        rule: string;
+        severity: 'error' | 'warning';
+        fixable: boolean;
       }>;
       fixCommand: string;
     };
@@ -138,6 +155,35 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
   const [githubToken, setGithubToken] = useState('');
   const [openaiKey, setOpenaiKey] = useState('');
   const [showSettings, setShowSettings] = useState(false);
+
+  const ruleCategory = (rule: string): 'security' | 'accessibility' | 'performance' | 'typescript' | 'other' => {
+    if (!rule) return 'other';
+    if (rule.startsWith('@typescript-eslint')) return 'typescript';
+    if (rule.includes('jsx-a11y')) return 'accessibility';
+    if (rule.includes('no-eval') || rule.includes('react/no-danger') || rule.includes('no-innerhtml')) return 'security';
+    if (rule.includes('no-console') || rule.includes('prefer-const') || rule.includes('no-var') || rule.includes('exhaustive-deps')) return 'performance';
+    return 'other';
+  };
+
+  const eslintCategories = useMemo(() => {
+    const categories: Record<'security' | 'accessibility' | 'performance' | 'typescript', ESLintIssue[]> = {
+      security: [],
+      accessibility: [],
+      performance: [],
+      typescript: [],
+    };
+
+    if (!analysisData) return categories;
+
+    for (const issue of analysisData.detailedAnalysis.eslint.detailedIssues || []) {
+      const cat = ruleCategory(issue.rule);
+      if (cat === 'security' || cat === 'accessibility' || cat === 'performance' || cat === 'typescript') {
+        categories[cat].push(issue);
+      }
+    }
+
+    return categories;
+  }, [analysisData]);
 
   // Smart analysis using cached repo data
   const startAnalysis = async () => {
@@ -534,6 +580,56 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                         </div>
                       ))}
                     </div>
+                  </div>
+                </motion.div>
+              )}
+
+              {activeTab === 'quality' && (
+                <motion.div
+                  key="quality"
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -20 }}
+                  className="space-y-6"
+                >
+                  <div className="glass-strong rounded-2xl p-6">
+                    <h3 className="text-xl font-bold text-white mb-4">ESLint Analysis</h3>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                      <div className="text-center glass p-3 rounded-lg">
+                        <span className="block text-2xl font-bold text-white">{analysisData.detailedAnalysis.eslint.totalErrors}</span>
+                        <span className="text-gray-400 text-sm">Errors</span>
+                      </div>
+                      <div className="text-center glass p-3 rounded-lg">
+                        <span className="block text-2xl font-bold text-white">{analysisData.detailedAnalysis.eslint.totalWarnings}</span>
+                        <span className="text-gray-400 text-sm">Warnings</span>
+                      </div>
+                      <div className="text-center glass p-3 rounded-lg">
+                        <span className="block text-2xl font-bold text-white">{analysisData.detailedAnalysis.eslint.fixableIssues}</span>
+                        <span className="text-gray-400 text-sm">Fixable</span>
+                      </div>
+                      <div className="text-center glass p-3 rounded-lg col-span-2 md:col-span-1">
+                        <code className="text-xs text-blue-400">{analysisData.detailedAnalysis.eslint.fixCommand}</code>
+                      </div>
+                    </div>
+
+                    {(['security','accessibility','performance','typescript'] as const).map(cat => (
+                      eslintCategories[cat].length > 0 && (
+                        <div key={cat} className="mb-6">
+                          <h4 className="font-bold text-white capitalize mb-2">
+                            {cat} ({eslintCategories[cat].length} issues, {eslintCategories[cat].filter(i => i.fixable).length} fixable)
+                          </h4>
+                          <ul className="space-y-1 ml-4 list-disc">
+                            {eslintCategories[cat].map((issue, idx) => (
+                              <li key={idx} className="text-gray-300 text-sm">
+                                <span className="text-gray-500 mr-1">{issue.file}:{issue.line}</span>
+                                {issue.message} <span className="text-gray-400">[{issue.rule}]</span>{' '}
+                                {issue.fixable && <span className="text-green-400">(fixable)</span>}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )
+                    ))}
                   </div>
                 </motion.div>
               )}
