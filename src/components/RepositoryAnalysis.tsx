@@ -70,14 +70,6 @@ interface RepositoryAnalysisProps {
   onLogout: () => void;
 }
 
-interface ProgressUpdate {
-  step: string;
-  progress: number;
-  message: string;
-  eta?: string;
-  details?: string;
-}
-
 interface AnalysisResult {
   summary: {
     overallScore: number;
@@ -189,151 +181,151 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
   const [openaiKey, setOpenaiKey] = useState('');
   const [showOpenaiInput, setShowOpenaiInput] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
-  const [progressUpdates, setProgressUpdates] = useState<ProgressUpdate[]>([]);
-  const [currentProgress, setCurrentProgress] = useState<ProgressUpdate | null>(null);
   const [analysisMode, setAnalysisMode] = useState<'choose' | 'demo' | 'real'>('choose');
   const [activeTab, setActiveTab] = useState<'analysis' | 'recommendations'>('analysis');
+  const [analysisProgress, setAnalysisProgress] = useState<string>('');
 
   const performDemoAnalysis = async () => {
     setLoading(true);
     setError(null);
     setAnalysisMode('demo');
+    setAnalysisProgress('Generating demo results...');
     
-    // Simulate instant demo results
-    const demoResult: AnalysisResult = {
-      summary: {
-        overallScore: 78,
-        criticalIssues: [
-          "12 ESLint errors need immediate attention",
-          "8.3% code duplication detected across 4 files",
-          "1 TypeScript compilation error blocking production",
-          "2 files exceed 300-line complexity threshold"
-        ],
-        recommendedActions: [
-          "Run 'npx eslint . --fix' to auto-resolve 8 fixable ESLint issues",
-          "Extract duplicate form logic into shared hook",
-          "Split large components into smaller modules",
-          "Fix TypeScript error in utils/api.ts line 45"
-        ]
-      },
-      detailedAnalysis: {
-        overallScore: 78,
-        technicalDebt: {
-          hours: 16,
-          cost: "$1,600",
-          breakdown: {
-            eslint: 6,
-            duplicates: 4,
-            complexity: 3,
-            typescript: 3
-          }
-        },
-        eslint: {
-          totalFiles: 23,
-          totalErrors: 12,
-          totalWarnings: 18,
-          fixableIssues: 8,
-          topRules: [
-            {
-              rule: "react-hooks/exhaustive-deps",
-              count: 5,
-              severity: "warning",
-              fixable: false,
-              description: "Missing dependencies in React hooks"
-            },
-            {
-              rule: "no-unused-vars",
-              count: 4,
-              severity: "error",
-              fixable: true,
-              description: "Variables declared but never used"
-            }
-          ],
-          worstFiles: [
-            {
-              file: "src/components/Dashboard.tsx",
-              errors: 4,
-              warnings: 6,
-              issues: ["react-hooks/exhaustive-deps: Missing dependency", "no-unused-vars: 'data' is assigned but never used"]
-            }
-          ],
-          detailedIssues: [],
-          fixCommand: "npx eslint . --fix # Will fix 8 issues automatically"
-        },
-        duplicateCode: {
-          percentage: 8.3,
-          totalLines: 2847,
-          duplicatedLines: 236,
-          blocks: [
-            {
-              files: ["src/components/UserForm.tsx", "src/components/AdminForm.tsx"],
-              lines: 15,
-              similarity: 100,
-              fragment: "const [loading, setLoading] = useState(false);\nconst handleSubmit = async...",
-              recommendation: "Extract form handling logic into custom hook"
-            }
-          ],
-          worstOffenders: []
-        },
-        complexity: {
-          circularDependencies: [["src/utils/api.ts", "src/services/auth.ts", "src/utils/api.ts"]],
-          orphanedFiles: ["src/utils/legacy.ts"],
-          dependencyCount: 45,
-          recommendations: ["Fix circular dependency in auth system"]
-        },
-        typescript: {
-          errors: 1,
-          warnings: 3,
-          suggestions: 2,
-          issues: [
-            {
-              file: "src/utils/api.ts",
-              line: 45,
-              message: "Property 'userId' does not exist on type 'User'",
-              severity: "error",
-              code: 2339
-            }
-          ]
-        },
-        fileAnalysis: {
-          totalFiles: 23,
-          averageFileSize: 3247,
-          largestFiles: [
-            {
-              path: "src/components/Dashboard.tsx",
-              lines: 342,
-              size: 12450,
-              recommendation: "Consider breaking into smaller components"
-            }
-          ]
-        }
-      },
-      aiInsights: "This codebase shows good TypeScript adoption and modern React patterns. The main areas for improvement are reducing code duplication (currently 8.3%) and fixing the circular dependency in the authentication system. The Dashboard component at 342 lines should be split into smaller, focused components for better maintainability.",
-      actionPlan: {
-        immediate: [
-          "Run ESLint auto-fix to resolve 8 simple issues",
-          "Fix TypeScript error in api.ts line 45",
-          "Add missing dependency to useEffect in Dashboard"
-        ],
-        shortTerm: [
-          "Extract duplicate form logic into useFormHandler hook",
-          "Break down Dashboard component into 3-4 smaller components",
-          "Resolve circular dependency between api.ts and auth.ts"
-        ],
-        longTerm: [
-          "Set up pre-commit hooks for code quality",
-          "Implement component size limits in CI",
-          "Add comprehensive test coverage"
-        ]
-      },
-      estimatedValue: "Save 16 hours of technical debt = $1,600 in development efficiency",
-      generatedAt: new Date().toISOString()
-    };
-
     // Simulate brief loading
     setTimeout(() => {
+      const demoResult: AnalysisResult = {
+        summary: {
+          overallScore: 78,
+          criticalIssues: [
+            "12 ESLint errors need immediate attention",
+            "8.3% code duplication detected across 4 files",
+            "1 TypeScript compilation error blocking production",
+            "2 files exceed 300-line complexity threshold"
+          ],
+          recommendedActions: [
+            "Run 'npx eslint . --fix' to auto-resolve 8 fixable ESLint issues",
+            "Extract duplicate form logic into shared hook",
+            "Split large components into smaller modules",
+            "Fix TypeScript error in utils/api.ts line 45"
+          ]
+        },
+        detailedAnalysis: {
+          overallScore: 78,
+          technicalDebt: {
+            hours: 16,
+            cost: "$1,600",
+            breakdown: {
+              eslint: 6,
+              duplicates: 4,
+              complexity: 3,
+              typescript: 3
+            }
+          },
+          eslint: {
+            totalFiles: 23,
+            totalErrors: 12,
+            totalWarnings: 18,
+            fixableIssues: 8,
+            topRules: [
+              {
+                rule: "react-hooks/exhaustive-deps",
+                count: 5,
+                severity: "warning",
+                fixable: false,
+                description: "Missing dependencies in React hooks"
+              },
+              {
+                rule: "no-unused-vars",
+                count: 4,
+                severity: "error",
+                fixable: true,
+                description: "Variables declared but never used"
+              }
+            ],
+            worstFiles: [
+              {
+                file: "src/components/Dashboard.tsx",
+                errors: 4,
+                warnings: 6,
+                issues: ["react-hooks/exhaustive-deps: Missing dependency", "no-unused-vars: 'data' is assigned but never used"]
+              }
+            ],
+            detailedIssues: [],
+            fixCommand: "npx eslint . --fix # Will fix 8 issues automatically"
+          },
+          duplicateCode: {
+            percentage: 8.3,
+            totalLines: 2847,
+            duplicatedLines: 236,
+            blocks: [
+              {
+                files: ["src/components/UserForm.tsx", "src/components/AdminForm.tsx"],
+                lines: 15,
+                similarity: 100,
+                fragment: "const [loading, setLoading] = useState(false);\nconst handleSubmit = async...",
+                recommendation: "Extract form handling logic into custom hook"
+              }
+            ],
+            worstOffenders: []
+          },
+          complexity: {
+            circularDependencies: [["src/utils/api.ts", "src/services/auth.ts", "src/utils/api.ts"]],
+            orphanedFiles: ["src/utils/legacy.ts"],
+            dependencyCount: 45,
+            recommendations: ["Fix circular dependency in auth system"]
+          },
+          typescript: {
+            errors: 1,
+            warnings: 3,
+            suggestions: 2,
+            issues: [
+              {
+                file: "src/utils/api.ts",
+                line: 45,
+                message: "Property 'userId' does not exist on type 'User'",
+                severity: "error",
+                code: 2339
+              }
+            ]
+          },
+          fileAnalysis: {
+            totalFiles: 23,
+            averageFileSize: 3247,
+            largestFiles: [
+              {
+                path: "src/components/Dashboard.tsx",
+                lines: 342,
+                size: 12450,
+                recommendation: "Consider breaking into smaller components"
+              }
+            ]
+          }
+        },
+        aiInsights: "This codebase shows good TypeScript adoption and modern React patterns. The main areas for improvement are reducing code duplication (currently 8.3%) and fixing the circular dependency in the authentication system. The Dashboard component at 342 lines should be split into smaller, focused components for better maintainability.",
+        actionPlan: {
+          immediate: [
+            "Run ESLint auto-fix to resolve 8 simple issues",
+            "Fix TypeScript error in api.ts line 45",
+            "Add missing dependency to useEffect in Dashboard"
+          ],
+          shortTerm: [
+            "Extract duplicate form logic into useFormHandler hook",
+            "Break down Dashboard component into 3-4 smaller components",
+            "Resolve circular dependency between api.ts and auth.ts"
+          ],
+          longTerm: [
+            "Set up pre-commit hooks for code quality",
+            "Implement component size limits in CI",
+            "Add comprehensive test coverage"
+          ]
+        },
+        estimatedValue: "Save 16 hours of technical debt = $1,600 in development efficiency",
+        generatedAt: new Date().toISOString()
+      };
+
       setAnalysisResult(demoResult);
       setLoading(false);
+      setAnalysisProgress('');
     }, 1500);
   };
 
@@ -341,37 +333,21 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
     setLoading(true);
     setError(null);
     setAnalysisMode('real');
-    setProgressUpdates([]);
-    setCurrentProgress(null);
+    setAnalysisProgress('Starting real code quality analysis...');
     
     try {
-      console.log('🚀 Starting real-time analysis...');
+      console.log('🚀 Starting real analysis for:', repo.full_name);
       
-      // Simulate progress updates for now (will be replaced with WebSocket)
-      const progressSteps = [
-        { step: 'setup', progress: 5, message: 'Creating temporary workspace...', eta: '2 minutes remaining' },
-        { step: 'clone', progress: 15, message: 'Cloning repository...', eta: '1 minute 45 seconds remaining', details: 'Downloading source code' },
-        { step: 'scan', progress: 25, message: 'Scanning project structure...', eta: '1 minute 30 seconds remaining', details: `Found ${Math.floor(Math.random() * 30) + 15} source files` },
-        { step: 'eslint', progress: 40, message: 'Running ESLint analysis...', eta: '1 minute 15 seconds remaining', details: 'Checking syntax and style issues' },
-        { step: 'duplicates', progress: 55, message: 'Detecting duplicate code...', eta: '1 minute remaining', details: 'Scanning for code patterns' },
-        { step: 'complexity', progress: 70, message: 'Analyzing dependencies...', eta: '45 seconds remaining', details: 'Building dependency graph' },
-        { step: 'typescript', progress: 80, message: 'Checking TypeScript...', eta: '30 seconds remaining', details: 'Validating type safety' },
-        { step: 'ai', progress: 90, message: 'Generating AI insights...', eta: '15 seconds remaining', details: 'Processing with OpenAI GPT-4' },
-        { step: 'complete', progress: 100, message: 'Analysis complete!', eta: 'Done', details: 'Preparing results' }
-      ];
+      // Create abort controller with 5-minute timeout
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => {
+        controller.abort();
+        setError('Analysis timed out after 5 minutes. The repository might be too large or complex.');
+        setLoading(false);
+      }, 300000); // 5 minutes
 
-      // Simulate real-time progress updates
-      for (let i = 0; i < progressSteps.length; i++) {
-        const step = progressSteps[i];
-        setCurrentProgress(step);
-        setProgressUpdates(prev => [...prev, step]);
-        
-        // Wait between steps to simulate real processing
-        const delay = i === progressSteps.length - 1 ? 500 : Math.random() * 2000 + 1000;
-        await new Promise(resolve => setTimeout(resolve, delay));
-      }
+      setAnalysisProgress('Sending request to analysis server...');
 
-      // Make actual API call
       const response = await fetch('http://localhost:3001/api/analyze', {
         method: 'POST',
         headers: {
@@ -382,20 +358,43 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
           githubToken: githubService.getToken(),
           openaiKey: openaiKey || undefined
         }),
+        signal: controller.signal
       });
 
+      clearTimeout(timeoutId);
+
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Analysis failed');
+        const errorData = await response.json().catch(() => ({ message: 'Unknown error' }));
+        throw new Error(errorData.message || `Analysis failed with status ${response.status}`);
       }
 
+      setAnalysisProgress('Processing analysis results...');
       const result = await response.json();
-      setAnalysisResult(result);
       
       console.log('✅ Real analysis complete:', result);
+      
+      // Validate the result structure
+      if (!result || !result.summary || !result.detailedAnalysis) {
+        throw new Error('Invalid analysis result structure received from server');
+      }
+
+      setAnalysisResult(result);
+      setAnalysisProgress('');
+      
     } catch (error) {
       console.error('❌ Analysis failed:', error);
-      setError(error instanceof Error ? error.message : 'Analysis failed');
+      
+      if (error instanceof Error) {
+        if (error.name === 'AbortError') {
+          setError('Analysis was cancelled due to timeout. Please try with a smaller repository or check your network connection.');
+        } else {
+          setError(error.message);
+        }
+      } else {
+        setError('Analysis failed due to an unknown error. Please try again.');
+      }
+      
+      setAnalysisProgress('');
     } finally {
       setLoading(false);
     }
@@ -433,27 +432,6 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
       month: 'short',
       day: 'numeric',
     });
-  };
-
-  const getProgressIcon = (step: string) => {
-    switch (step) {
-      case 'setup': return <Database className="w-5 h-5" />;
-      case 'clone': return <GitBranch className="w-5 h-5" />;
-      case 'scan': return <Search className="w-5 h-5" />;
-      case 'eslint': return <Code className="w-5 h-5" />;
-      case 'duplicates': return <Layers className="w-5 h-5" />;
-      case 'complexity': return <Network className="w-5 h-5" />;
-      case 'typescript': return <FileText className="w-5 h-5" />;
-      case 'ai': return <Brain className="w-5 h-5" />;
-      case 'complete': return <CheckCircle className="w-5 h-5" />;
-      default: return <Loader2 className="w-5 h-5 animate-spin" />;
-    }
-  };
-
-  const getStepColor = (step: string, isActive: boolean, isComplete: boolean) => {
-    if (isComplete) return 'text-green-400';
-    if (isActive) return 'text-blue-400';
-    return 'text-gray-500';
   };
 
   // Show analysis mode selection
@@ -569,7 +547,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
                   <div className="space-y-2 text-sm text-gray-400 mb-6">
                     <div className="flex items-center justify-center gap-2">
                       <Clock className="w-4 h-4" />
-                      <span>~2-3 minutes</span>
+                      <span>~2-5 minutes</span>
                     </div>
                     <div className="flex items-center justify-center gap-2">
                       <Shield className="w-4 h-4" />
@@ -581,6 +559,56 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
                   </button>
                 </div>
               </motion.div>
+            </div>
+
+            {/* OpenAI Key Input */}
+            <div className="mt-8 glass-strong rounded-2xl p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <Brain className="w-6 h-6 text-purple-400" />
+                <h3 className="text-lg font-bold text-white">Enhanced AI Insights (Optional)</h3>
+              </div>
+              
+              {!showOpenaiInput ? (
+                <div className="text-center">
+                  <p className="text-gray-300 mb-4">
+                    Add your OpenAI API key for enhanced AI-powered recommendations and insights
+                  </p>
+                  <button
+                    onClick={() => setShowOpenaiInput(true)}
+                    className="px-6 py-3 bg-gradient-to-r from-purple-500 to-pink-500 rounded-xl font-bold text-white hover:scale-105 transition-transform morph-button"
+                  >
+                    <Key className="w-4 h-4 inline mr-2" />
+                    Add OpenAI Key
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <input
+                    type="password"
+                    placeholder="sk-..."
+                    value={openaiKey}
+                    onChange={(e) => setOpenaiKey(e.target.value)}
+                    className="w-full px-4 py-3 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-purple-400 focus:outline-none font-medium"
+                  />
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => setShowOpenaiInput(false)}
+                      className="flex-1 py-3 glass rounded-xl font-bold text-white hover:scale-105 transition-transform magnetic"
+                    >
+                      Save
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowOpenaiInput(false);
+                        setOpenaiKey('');
+                      }}
+                      className="px-4 py-3 glass rounded-xl text-gray-400 hover:text-white transition-colors magnetic"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Tips */}
@@ -602,7 +630,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
     );
   }
 
-  // Show loading with real-time progress
+  // Show loading with simple progress
   if (loading) {
     return (
       <div className="min-h-screen bg-black cyber-grid">
@@ -616,6 +644,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
                 onClick={() => {
                   setLoading(false);
                   setAnalysisMode('choose');
+                  setAnalysisProgress('');
                 }}
                 className="p-2 glass rounded-lg hover:bg-gray-700/20 transition-all duration-300"
               >
@@ -659,106 +688,19 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
               {analysisMode === 'demo' ? '⚡ Demo Analysis' : '🔬 Real Code Quality Analysis'}
             </h2>
             <p className="text-gray-300 text-xl mb-6">
-              Analyzing {repo.name} with professional-grade tools
+              Analyzing {repo.name} with {analysisMode === 'demo' ? 'sample data' : 'professional-grade tools'}
             </p>
             
-            {/* Main Progress Bar */}
-            {currentProgress && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-400">Progress</span>
-                  <span className="text-blue-400 font-bold">{currentProgress.progress}%</span>
-                </div>
-                <div className="w-full bg-gray-800 rounded-full h-3 overflow-hidden">
-                  <motion.div
-                    className="h-full bg-gradient-to-r from-blue-400 to-purple-400 rounded-full"
-                    initial={{ width: 0 }}
-                    animate={{ width: `${currentProgress.progress}%` }}
-                    transition={{ duration: 0.5, ease: "easeOut" }}
-                  />
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-white font-medium">{currentProgress.message}</span>
-                  {currentProgress.eta && (
-                    <span className="text-gray-400 text-sm">{currentProgress.eta}</span>
-                  )}
-                </div>
-                {currentProgress.details && (
-                  <p className="text-gray-400 text-sm">{currentProgress.details}</p>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Detailed Progress Steps */}
-          <div className="glass-strong rounded-2xl p-6 mb-8">
-            <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-3">
-              <Activity className="w-6 h-6 text-blue-400" />
-              Analysis Pipeline
-            </h3>
-            
             <div className="space-y-4">
-              {[
-                { step: 'setup', label: 'Workspace Setup', desc: 'Creating temporary analysis environment' },
-                { step: 'clone', label: 'Repository Clone', desc: 'Downloading source code for analysis' },
-                { step: 'scan', label: 'File Discovery', desc: 'Scanning project structure and files' },
-                { step: 'eslint', label: 'ESLint Analysis', desc: 'Checking syntax, style, and best practices' },
-                { step: 'duplicates', label: 'Duplicate Detection', desc: 'Finding repeated code patterns' },
-                { step: 'complexity', label: 'Dependency Analysis', desc: 'Analyzing module relationships' },
-                { step: 'typescript', label: 'TypeScript Check', desc: 'Validating type safety and compilation' },
-                { step: 'ai', label: 'AI Insights', desc: 'Generating intelligent recommendations' },
-                { step: 'complete', label: 'Complete', desc: 'Finalizing analysis report' }
-              ].map((item, index) => {
-                const stepProgress = progressUpdates.find(p => p.step === item.step);
-                const isActive = currentProgress?.step === item.step;
-                const isComplete = stepProgress && stepProgress.progress === 100;
-                const hasStarted = progressUpdates.some(p => p.step === item.step);
-                
-                return (
-                  <motion.div
-                    key={item.step}
-                    className={`flex items-center gap-4 p-4 rounded-xl transition-all duration-300 ${
-                      isActive ? 'glass bg-blue-500/10 border border-blue-500/30' :
-                      isComplete ? 'glass bg-green-500/10 border border-green-500/30' :
-                      hasStarted ? 'glass bg-gray-500/10' : 'glass opacity-50'
-                    }`}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: index * 0.1 }}
-                  >
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                      isActive ? 'bg-blue-500/20' :
-                      isComplete ? 'bg-green-500/20' :
-                      'bg-gray-500/20'
-                    }`}>
-                      <div className={getStepColor(item.step, isActive, isComplete)}>
-                        {isActive && !isComplete ? (
-                          <Loader2 className="w-5 h-5 animate-spin" />
-                        ) : (
-                          getProgressIcon(item.step)
-                        )}
-                      </div>
-                    </div>
-                    
-                    <div className="flex-1">
-                      <div className="flex items-center justify-between">
-                        <h4 className={`font-bold ${getStepColor(item.step, isActive, isComplete)}`}>
-                          {item.label}
-                        </h4>
-                        {stepProgress && (
-                          <span className={`text-sm font-medium ${getStepColor(item.step, isActive, isComplete)}`}>
-                            {isComplete ? '✓' : isActive ? `${stepProgress.progress}%` : ''}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-gray-400 text-sm">{item.desc}</p>
-                      {stepProgress && stepProgress.details && (
-                        <p className="text-gray-500 text-xs mt-1">{stepProgress.details}</p>
-                      )}
-                    </div>
-                  </motion.div>
-                );
-              })}
+              <div className="liquid-loader mx-auto" />
+              {analysisProgress && (
+                <p className="text-blue-400 font-medium">{analysisProgress}</p>
+              )}
+              {analysisMode === 'real' && (
+                <p className="text-gray-400 text-sm">
+                  This may take 2-5 minutes depending on repository size...
+                </p>
+              )}
             </div>
           </div>
 
