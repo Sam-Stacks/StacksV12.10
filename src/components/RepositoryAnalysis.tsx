@@ -28,6 +28,7 @@ import {
 import { GitHubRepo, GitHubUser } from '../types/github';
 import { githubService } from '../services/github';
 import AIRecommendations from './AIRecommendations';
+import DeepAIAnalysis from './DeepAIAnalysis';
 
 interface RepositoryAnalysisProps {
   repo: GitHubRepo;
@@ -141,7 +142,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
   const [analysisData, setAnalysisData] = useState<AnalysisData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'quality' | 'security' | 'recommendations'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'quality' | 'security' | 'recommendations' | 'ai-insights'>('overview');
   const [githubToken, setGithubToken] = useState('');
   const [openaiKey, setOpenaiKey] = useState('');
   const [showSettings, setShowSettings] = useState(false);
@@ -551,11 +552,12 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                   { id: 'overview', label: 'Overview', icon: BarChart3 },
                   { id: 'quality', label: 'Code Quality', icon: Code },
                   { id: 'security', label: 'Security', icon: Shield },
-                  { id: 'recommendations', label: 'AI Recommendations', icon: Lightbulb }
+                  { id: 'recommendations', label: 'AI Recommendations', icon: Lightbulb },
+                  { id: 'ai-insights', label: 'Deep AI Analysis', icon: Brain }
                 ].map((tab) => (
                   <button
                     key={tab.id}
-                    onClick={() => setActiveTab(tab.id as 'overview' | 'quality' | 'security' | 'recommendations')}
+                    onClick={() => setActiveTab(tab.id as 'overview' | 'quality' | 'security' | 'recommendations' | 'ai-insights')}
                     className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-sm transition-all duration-300 ${
                       activeTab === tab.id
                         ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
@@ -666,6 +668,21 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                     analysisData={analysisData.detailedAnalysis}
                     repoName={repo.name}
                     repoDescription={repo.description}
+                    openaiKey={openaiKey}
+                  />
+                </motion.div>
+              )}
+
+              {activeTab === 'ai-insights' && (
+                <motion.div
+                  key="ai-insights"
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -20 }}
+                >
+                  <DeepAIAnalysis 
+                    repository={repo}
+                    githubToken={githubToken || githubService.getToken()}
                     openaiKey={openaiKey}
                   />
                 </motion.div>
