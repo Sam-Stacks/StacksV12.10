@@ -190,9 +190,20 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
       } else if (errorMessage.includes('authentication') || errorMessage.includes('401')) {
         setError('GitHub authentication failed. Please provide a valid GitHub Personal Access Token with "repo" scope in the settings above.');
       } else if (errorMessage.includes('404') || errorMessage.includes('not found')) {
-        setError('Repository not found. Please check the repository name and ensure you have access to it.');
+        if (repo.private) {
+          setError('This private repository requires authentication to analyze its files. Please provide a GitHub Personal Access Token with "repo" scope in the settings above. Note: While we can see the repository metadata, we need to fetch the actual file contents for code analysis.');
+        } else {
+          setError('Repository files could not be accessed. This may be due to API rate limits or the repository being recently made private. Please provide a GitHub Personal Access Token with "repo" scope in the settings above to ensure access.');
+        }
       } else if (errorMessage.includes('private repository')) {
         setError('This appears to be a private repository. Please provide a GitHub Personal Access Token with "repo" scope in the settings above.');
+      } else if (errorMessage.includes('Failed to fetch repository files')) {
+        // Handle the specific error from the backend
+        if (repo.private) {
+          setError('Unable to fetch files from this private repository. While we can see the repository in your list, analyzing the code requires downloading the actual files. Please provide a GitHub Personal Access Token with "repo" scope in the settings above.');
+        } else {
+          setError('Unable to fetch repository files for analysis. This is likely due to GitHub API rate limits. Please provide a GitHub Personal Access Token in the settings above to bypass rate limits and access the repository files.');
+        }
       } else {
         setError(errorMessage);
       }
@@ -337,6 +348,8 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                   <div className="flex items-start gap-2">
                     <Info className="w-4 h-4 text-blue-400 mt-0.5 flex-shrink-0" />
                     <div className="text-xs text-gray-300">
+                      <p className="font-medium text-blue-400 mb-1">Why do I need a GitHub token?</p>
+                      <p className="text-gray-400 mb-2">While we can show your repositories from cached data, analyzing code requires downloading the actual files from GitHub.</p>
                       <p className="font-medium text-blue-400 mb-1">GitHub Personal Access Token Setup:</p>
                       <ol className="list-decimal list-inside space-y-1 text-gray-400">
                         <li>Go to GitHub Settings → Developer settings → Personal access tokens</li>
@@ -473,11 +486,16 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
             </div>
 
             {/* Additional Help */}
-            {(error.includes('rate limit') || error.includes('authentication') || error.includes('private')) && (
+            {(error.includes('rate limit') || error.includes('authentication') || error.includes('private') || error.includes('Failed to fetch repository files') || error.includes('not found')) && (
               <div className="mt-6 glass p-4 rounded-xl">
                 <div className="flex items-start gap-3">
                   <Info className="w-5 h-5 text-blue-400 mt-0.5 flex-shrink-0" />
                   <div className="text-sm text-gray-300">
+                    <p className="font-medium text-blue-400 mb-2">Why is this happening?</p>
+                    <p className="text-gray-400 mb-3">
+                      We can show your repositories from cached metadata, but to analyze the code quality, 
+                      we need to download the actual source files from GitHub. This requires proper authentication.
+                    </p>
                     <p className="font-medium text-blue-400 mb-2">Quick Fix:</p>
                     <ol className="list-decimal list-inside space-y-1 text-gray-400">
                       <li>Click "Configure API Keys" above</li>
