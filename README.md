@@ -84,8 +84,11 @@ curl -X POST http://localhost:3001/api/recommendations \
 - `npm run dev:frontend` – run only the Vite development server
 - `npm run dev:backend` – run only the API server with nodemon
 - `npm run build` – build the front‑end for production
+- `npm run lint` – run ESLint using security, accessibility and performance plugins
 - `npm run server` – start the API server without the front‑end
 
 ---
+
+Run `npm run lint` before committing changes to ensure consistent code quality.
 
 With Supabase running and the dev servers started, visit `http://localhost:5173` to explore STACKS and analyze repositories.

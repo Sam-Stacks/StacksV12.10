@@ -54,7 +54,7 @@ class RealCodeQualityEngine {
       
       // Run all real tools in parallel with timeout protection
       const analysisPromises = [
-        this.runOptimizedESLint(),
+        this.runESLintAnalysis(),
         this.runOptimizedJSCPD(),
         this.runOptimizedMadge(),
         this.runOptimizedTypeScriptCheck(),
@@ -229,8 +229,19 @@ class RealCodeQualityEngine {
     console.log(`✅ Files written to ${this.repoPath}`);
   }
 
-  async runOptimizedESLint() {
-    console.log('🔧 Running OPTIMIZED ESLint analysis...');
+  categorizeRule(ruleId) {
+    if (!ruleId) return 'performance';
+    if (ruleId.startsWith('@typescript-eslint')) return 'typescript';
+    if (ruleId.includes('security') || ruleId === 'no-eval' || ruleId === 'no-implied-eval') {
+      return 'security';
+    }
+    if (ruleId.includes('jsx-a11y')) return 'accessibility';
+    if (ruleId.includes('unicorn')) return 'performance';
+    return 'performance';
+  }
+
+  async runESLintAnalysis() {
+    console.log('🔧 Running ESLint analysis with extended plugins...');
     
     try {
       // Create lightweight ESLint instance
@@ -242,7 +253,12 @@ class RealCodeQualityEngine {
             node: true
           },
           extends: [
-            'eslint:recommended'
+            'eslint:recommended',
+            'plugin:security/recommended',
+            'plugin:jsx-a11y/recommended',
+            'plugin:import/recommended',
+            'plugin:unicorn/recommended',
+            'plugin:react-hooks/recommended'
           ],
           parserOptions: {
             ecmaVersion: 'latest',
@@ -291,6 +307,13 @@ class RealCodeQualityEngine {
       const ruleFrequency = new Map();
       const worstFiles = [];
       const detailedIssues = [];
+      const categorySummary = {
+        security: { total: 0, fixable: 0 },
+        accessibility: { total: 0, fixable: 0 },
+        performance: { total: 0, fixable: 0 },
+        typescript: { total: 0, fixable: 0 }
+      };
+      const fileBreakdown = {};
 
       for (const result of results) {
         const fileErrors = result.errorCount || 0;
@@ -299,36 +322,58 @@ class RealCodeQualityEngine {
         totalWarnings += fileWarnings;
         fixableIssues += (result.fixableErrorCount || 0) + (result.fixableWarningCount || 0);
 
+        const fileKey = result.filePath ? result.filePath.replace(this.repoPath, '') : 'unknown';
+        if (!fileBreakdown[fileKey]) {
+          fileBreakdown[fileKey] = {
+            security: [],
+            accessibility: [],
+            performance: [],
+            typescript: []
+          };
+        }
+
         if (fileErrors > 0 || fileWarnings > 0) {
           const issues = (result.messages || []).map(msg => `${msg.ruleId || 'unknown'}: ${msg.message}`);
           worstFiles.push({
-            file: result.filePath ? result.filePath.replace(this.repoPath, '') : 'unknown',
+            file: fileKey,
             errors: fileErrors,
             warnings: fileWarnings,
             issues
           });
+        }
 
-          // Add detailed issues (limit for speed)
-          for (const message of (result.messages || []).slice(0, 10)) {
+        // Process messages
+        for (const message of (result.messages || []).slice(0, 20)) {
+          const category = this.categorizeRule(message.ruleId);
+          const fixable = !!message.fix;
+          categorySummary[category].total++;
+          if (fixable) categorySummary[category].fixable++;
+
+          fileBreakdown[fileKey][category].push({
+            line: message.line || 0,
+            rule: message.ruleId || 'unknown',
+            message: message.message || '',
+            fixable
+          });
+
+          // Add detailed issue (limit for speed)
+          if (detailedIssues.length < 50) {
             detailedIssues.push({
-              file: result.filePath ? result.filePath.replace(this.repoPath, '') : 'unknown',
+              file: fileKey,
               line: message.line || 0,
               column: message.column || 0,
               rule: message.ruleId || 'unknown',
               message: message.message || '',
               severity: message.severity === 2 ? 'error' : 'warning',
-              fixable: !!message.fix
+              fixable
             });
           }
-        }
 
-        // Count rule frequency (limit for speed)
-        for (const message of (result.messages || []).slice(0, 20)) {
           if (message.ruleId) {
             const existing = ruleFrequency.get(message.ruleId) || { count: 0, severity: 'warning', fixable: false };
             existing.count++;
             existing.severity = message.severity === 2 ? 'error' : 'warning';
-            existing.fixable = !!message.fix;
+            existing.fixable = existing.fixable || fixable;
             ruleFrequency.set(message.ruleId, existing);
           }
         }
@@ -357,6 +402,8 @@ class RealCodeQualityEngine {
         topRules,
         worstFiles: worstFiles.slice(0, 10),
         detailedIssues: detailedIssues.slice(0, 50),
+        categorySummary,
+        fileBreakdown,
         fixCommand: `npx eslint . --fix${fixableIssues > 0 ? ` # Will fix ${fixableIssues} issues automatically` : ''}`
       };
     } catch (error) {
@@ -636,8 +683,16 @@ class RealCodeQualityEngine {
   synthesizeResults(eslint, duplicates, complexity, typescript, fileAnalysis, cachedRepoData = null) {
     // Calculate overall score
     let score = 100;
-    score -= Math.min(50, eslint.totalErrors * 3); // Max 50 points for errors
-    score -= Math.min(30, eslint.totalWarnings * 1); // Max 30 points for warnings
+    if (eslint.categorySummary) {
+      const cat = eslint.categorySummary;
+      score -= Math.min(25, cat.security.total * 4);
+      score -= Math.min(20, cat.accessibility.total * 2);
+      score -= Math.min(15, cat.performance.total * 1);
+      score -= Math.min(10, cat.typescript.total * 2);
+    } else {
+      score -= Math.min(50, eslint.totalErrors * 3);
+      score -= Math.min(30, eslint.totalWarnings * 1);
+    }
     score -= Math.min(20, duplicates.percentage * 2); // Max 20 points for duplicates
     score -= Math.min(15, complexity.circularDependencies.length * 5); // Max 15 points for circular deps
     score -= Math.min(10, typescript.errors * 2); // Max 10 points for TS errors
@@ -645,7 +700,17 @@ class RealCodeQualityEngine {
     const overallScore = Math.max(0, Math.round(score));
 
     // Calculate technical debt
-    const eslintDebt = (eslint.totalErrors * 0.5) + (eslint.totalWarnings * 0.25);
+    let eslintDebt = 0;
+    if (eslint.categorySummary) {
+      const cat = eslint.categorySummary;
+      eslintDebt =
+        (cat.security.total * 1.5) +
+        (cat.accessibility.total * 1.0) +
+        (cat.performance.total * 0.5) +
+        (cat.typescript.total * 1.0);
+    } else {
+      eslintDebt = (eslint.totalErrors * 0.5) + (eslint.totalWarnings * 0.25);
+    }
     const duplicateDebt = duplicates.blocks.length * 1.5;
     const complexityDebt = complexity.circularDependencies.length * 2;
     const typescriptDebt = typescript.errors * 0.75;
@@ -904,6 +969,13 @@ Provide specific, actionable insights in JSON format:
       topRules: [],
       worstFiles: [],
       detailedIssues: [],
+      categorySummary: {
+        security: { total: 0, fixable: 0 },
+        accessibility: { total: 0, fixable: 0 },
+        performance: { total: 0, fixable: 0 },
+        typescript: { total: 0, fixable: 0 }
+      },
+      fileBreakdown: {},
       fixCommand: 'npx eslint . --fix'
     };
   }
