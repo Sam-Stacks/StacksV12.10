@@ -1,70 +1,6 @@
 import { spawn } from 'child_process';
-import { promisify } from 'util';
 import { writeFile, readFile, mkdir, rm } from 'fs/promises';
 import { join } from 'path';
-
-interface ESLintResult {
-  filePath: string;
-  messages: Array<{
-    ruleId: string;
-    severity: number;
-    message: string;
-    line: number;
-    column: number;
-    fix?: {
-      range: [number, number];
-      text: string;
-    };
-  }>;
-  errorCount: number;
-  warningCount: number;
-  fixableErrorCount: number;
-  fixableWarningCount: number;
-}
-
-interface JSCPDResult {
-  duplicates: Array<{
-    format: string;
-    lines: number;
-    tokens: number;
-    firstFile: {
-      name: string;
-      start: number;
-      end: number;
-    };
-    secondFile: {
-      name: string;
-      start: number;
-      end: number;
-    };
-    fragment: string;
-  }>;
-  statistics: {
-    total: {
-      lines: number;
-      duplicatedLines: number;
-      percentage: number;
-    };
-  };
-}
-
-interface MadgeResult {
-  circular: string[][];
-  depends: Record<string, string[]>;
-  orphans: string[];
-  leaves: string[];
-}
-
-interface TypeScriptDiagnostic {
-  file?: {
-    fileName: string;
-  };
-  start?: number;
-  length?: number;
-  messageText: string;
-  category: number; // 0 = warning, 1 = error, 2 = suggestion, 3 = message
-  code: number;
-}
 
 interface RealCodeQualityReport {
   overallScore: number;
@@ -241,7 +177,7 @@ class RealCodeQualityStack {
       const treeData = await treeResponse.json();
 
       // Filter for source code files
-      const sourceFiles = treeData.tree.filter((item: any) => {
+      const sourceFiles = treeData.tree.filter((item: { path: string; type: string; size: number }) => {
         const path = item.path.toLowerCase();
         const isSourceFile = /\.(js|jsx|ts|tsx|vue|svelte)$/.test(path);
         const isConfigFile = /\.(json|eslintrc|prettierrc)$/.test(path);
@@ -430,7 +366,15 @@ class RealCodeQualityStack {
       ]);
 
       // Read the JSON report
-      let reportData: any = {};
+      let reportData: {
+        statistics?: { total: { lines: number; duplicatedLines: number; percentage: number } };
+        duplicates?: Array<{
+          firstFile?: { name: string };
+          secondFile?: { name: string };
+          lines?: number;
+          fragment?: string;
+        }>;
+      } = {};
       try {
         const reportContent = await readFile(join(this.tempDir, 'jscpd-report.json'), 'utf8');
         reportData = JSON.parse(reportContent);
@@ -461,7 +405,12 @@ class RealCodeQualityStack {
       const duplicates = reportData.duplicates || [];
 
       // Process duplicate blocks
-      const blocks = duplicates.map((dup: any) => ({
+      const blocks = duplicates.map((dup: {
+        firstFile?: { name: string };
+        secondFile?: { name: string };
+        lines?: number;
+        fragment?: string;
+      }) => ({
         files: [dup.firstFile?.name || '', dup.secondFile?.name || ''].filter(Boolean),
         lines: dup.lines || 0,
         similarity: 100, // JSCPD finds exact duplicates
@@ -810,7 +759,7 @@ class RealCodeQualityStack {
         stderr += data.toString();
       });
 
-      child.on('close', (code) => {
+      child.on('close', () => {
         resolve({ stdout, stderr });
       });
 

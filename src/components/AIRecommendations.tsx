@@ -13,7 +13,6 @@ import {
   Star,
   ChevronRight,
   ChevronDown,
-  ExternalLink,
   Copy,
   CheckCircle,
   AlertCircle,
@@ -22,21 +21,13 @@ import {
   Package,
   Code,
   Settings,
-  Sparkles,
-  Award,
   Timer,
-  ArrowRight,
-  Play,
-  BookOpen,
-  Github,
-  Terminal,
   Gauge,
   Shield,
-  Users,
   Building,
-  Briefcase,
-  TrendingDown
+  Briefcase
 } from 'lucide-react';
+import type { RealCodeQualityReport } from '../services/realCodeQualityStack';
 
 interface ToolRecommendation {
   category: string;
@@ -83,6 +74,13 @@ interface QuickWin {
   command?: string;
 }
 
+type TimelineItem = {
+  action?: string;
+  tool?: string;
+  improvement?: string;
+  suggestion?: string;
+};
+
 interface Recommendations {
   toolRecommendations: ToolRecommendation[];
   frameworkSuggestions: FrameworkSuggestion[];
@@ -90,10 +88,10 @@ interface Recommendations {
   architectureImprovements: ArchitectureImprovement[];
   quickWins: QuickWin[];
   implementationTimeline?: {
-    week1: any[];
-    week2: any[];
-    month1: any[];
-    quarter1: any[];
+    week1: TimelineItem[];
+    week2: TimelineItem[];
+    month1: TimelineItem[];
+    quarter1: TimelineItem[];
   };
   roiEstimate?: {
     timeInvestment: string;
@@ -104,7 +102,7 @@ interface Recommendations {
 }
 
 interface AIRecommendationsProps {
-  analysisData: any;
+  analysisData: RealCodeQualityReport;
   repoName: string;
   repoDescription?: string;
   openaiKey?: string;
@@ -731,7 +729,7 @@ const AIRecommendations: React.FC<AIRecommendationsProps> = ({
                   </div>
                   <div className="space-y-2">
                     {items.length > 0 ? (
-                      items.slice(0, 3).map((item: any, index: number) => (
+                      items.slice(0, 3).map((item: TimelineItem, index: number) => (
                         <div key={index} className="text-gray-300 text-sm p-2 glass rounded">
                           {item.action || item.tool || item.improvement || item.suggestion}
                         </div>

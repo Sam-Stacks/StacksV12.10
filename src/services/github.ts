@@ -1,4 +1,4 @@
-import { GitHubUser, GitHubRepo, LanguageStats, RepoStats } from '../types/github';
+import { GitHubUser, GitHubRepo, LanguageStats, RepoStats, SecurityAdvisory } from '../types/github';
 
 const GITHUB_API_BASE = 'https://api.github.com';
 
@@ -38,7 +38,7 @@ interface SecurityAlert {
   created_at: string;
   updated_at: string;
   dismissed_at?: string;
-  dismissed_by?: any;
+  dismissed_by?: GitHubUser;
   dismissed_reason?: string;
   dismissed_comment?: string;
   fixed_at?: string;
@@ -59,7 +59,7 @@ interface CodeScanningAlert {
   html_url: string;
   state: 'open' | 'dismissed' | 'fixed';
   fixed_at?: string;
-  dismissed_by?: any;
+  dismissed_by?: GitHubUser;
   dismissed_at?: string;
   dismissed_reason?: string;
   dismissed_comment?: string;
@@ -106,7 +106,7 @@ interface SecurityData {
     total_count: number;
   };
   codeScanningAlerts: CodeScanningAlert[];
-  securityAdvisories: any[];
+  securityAdvisories: SecurityAdvisory[];
   summary: {
     total_vulnerabilities: number;
     critical_vulnerabilities: number;
@@ -291,7 +291,7 @@ class GitHubService {
         this.getVulnerabilityAlerts(repoFullName),
         this.getDependencyGraph(repoFullName),
         this.getCodeScanningAlerts(repoFullName),
-        this.getSecurityAdvisories(repoFullName)
+        this.getSecurityAdvisories()
       ]);
 
       // Extract successful results, use empty arrays for failed requests
@@ -460,7 +460,7 @@ class GitHubService {
     }
   }
 
-  async getSecurityAdvisories(repoFullName: string): Promise<any[]> {
+  async getSecurityAdvisories(): Promise<SecurityAdvisory[]> {
     try {
       // This endpoint is for global security advisories, not repo-specific
       // We'll fetch advisories that might affect this repo's ecosystem

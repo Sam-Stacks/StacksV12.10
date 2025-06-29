@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Github, Zap, BarChart3, Lock, Sparkles, Star, Code, Cpu, Rocket, Key, User } from 'lucide-react';
 
@@ -158,7 +158,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
                   ].map((method) => (
                     <button
                       key={method.id}
-                      onClick={() => setAuthMethod(method.id as any)}
+                      onClick={() => setAuthMethod(method.id as 'demo' | 'token' | 'username')}
                       className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-sm transition-all duration-300 ${
                         authMethod === method.id
                           ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
