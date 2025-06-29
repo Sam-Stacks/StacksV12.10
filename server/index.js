@@ -34,6 +34,13 @@ app.post('/api/analyze', async (req, res) => {
       });
     }
 
+    // ✅ CRITICAL: Validate GitHub token for private repos
+    if (repoData && repoData.private && !githubToken) {
+      return res.status(400).json({
+        error: 'GitHub Personal Access Token is required for private repository analysis. Please provide your token in the settings.'
+      });
+    }
+
     if (useCache && repoData) {
       console.log('🎯 SMART CACHE: Using provided repository data');
       console.log('📊 Cached repo metadata:', {
@@ -47,10 +54,10 @@ app.post('/api/analyze', async (req, res) => {
 
     console.log(`🔍 Starting SMART analysis for ${repoFullName}...`);
     
-    // Run the real code quality analysis with smart caching
+    // ✅ CRITICAL: Pass the GitHub token to the analysis engine
     const analysisResult = await realCodeQualityEngine.performCompleteAnalysis(
       repoFullName,
-      githubToken,
+      githubToken, // This is the key fix - pass the token!
       openaiKey,
       repoData // Pass cached repo data
     );
@@ -60,15 +67,35 @@ app.post('/api/analyze', async (req, res) => {
       eslintIssues: analysisResult.detailedAnalysis.eslint.totalErrors + analysisResult.detailedAnalysis.eslint.totalWarnings,
       duplicatePercentage: analysisResult.detailedAnalysis.duplicateCode.percentage,
       technicalDebtHours: analysisResult.detailedAnalysis.technicalDebt.hours,
-      usedCache: useCache && !!repoData
+      usedCache: useCache && !!repoData,
+      usedToken: !!githubToken
     });
 
     res.json(analysisResult);
   } catch (error) {
     console.error('❌ SMART ANALYSIS FAILED:', error);
-    res.status(500).json({ 
+    
+    // Enhanced error handling with specific messages
+    let errorMessage = error.message;
+    let statusCode = 500;
+    
+    if (error.message.includes('GitHub API authentication failed')) {
+      statusCode = 401;
+      errorMessage = 'GitHub authentication failed. Please check your Personal Access Token and ensure it has the correct permissions.';
+    } else if (error.message.includes('rate limit')) {
+      statusCode = 429;
+      errorMessage = 'GitHub API rate limit exceeded. Please provide a Personal Access Token to increase your rate limit.';
+    } else if (error.message.includes('not found')) {
+      statusCode = 404;
+      errorMessage = 'Repository not found or access denied. Please check the repository name and your permissions.';
+    } else if (error.message.includes('access forbidden')) {
+      statusCode = 403;
+      errorMessage = 'Access to this repository is forbidden. This may be a private repository - please provide a GitHub Personal Access Token.';
+    }
+    
+    res.status(statusCode).json({ 
       error: 'Analysis failed', 
-      message: error.message,
+      message: errorMessage,
       details: error.stack 
     });
   }
@@ -143,4 +170,5 @@ app.listen(PORT, () => {
   console.log(`   • Only fetches file contents when needed for analysis`);
   console.log(`   • Instant repository selection from cache`);
   console.log(`   • Optimized performance and reduced rate limiting`);
+  console.log(`   • Proper GitHub token authentication for private repos`);
 });
