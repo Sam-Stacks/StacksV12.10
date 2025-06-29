@@ -57,7 +57,8 @@ import {
   Loader2,
   Play,
   Pause,
-  RotateCcw
+  RotateCcw,
+  Copy
 } from 'lucide-react';
 import { GitHubUser, GitHubRepo } from '../types/github';
 import { githubService } from '../services/github';
@@ -193,6 +194,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
   const [currentProgress, setCurrentProgress] = useState<ProgressUpdate | null>(null);
   const [analysisMode, setAnalysisMode] = useState<'choose' | 'demo' | 'real'>('choose');
   const [activeTab, setActiveTab] = useState<'analysis' | 'recommendations'>('analysis');
+  const [copiedCommands, setCopiedCommands] = useState<Set<string>>(new Set());
 
   const performDemoAnalysis = async () => {
     setLoading(true);
@@ -372,6 +374,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
       }
 
       // Make actual API call
+      console.log('📡 Making API call to backend...');
       const response = await fetch('http://localhost:3001/api/analyze', {
         method: 'POST',
         headers: {
@@ -384,15 +387,21 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
         }),
       });
 
+      console.log('📡 Response status:', response.status);
+
       if (!response.ok) {
         const errorData = await response.json();
+        console.error('❌ API Error:', errorData);
         throw new Error(errorData.message || 'Analysis failed');
       }
 
       const result = await response.json();
+      console.log('✅ Real analysis result received:', result);
+      
+      // CRITICAL FIX: Ensure we set the analysis result properly
       setAnalysisResult(result);
       
-      console.log('✅ Real analysis complete:', result);
+      console.log('✅ Analysis result state updated');
     } catch (error) {
       console.error('❌ Analysis failed:', error);
       setError(error instanceof Error ? error.message : 'Analysis failed');
@@ -400,6 +409,11 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
       setLoading(false);
     }
   };
+
+  // Debug effect to log analysis result changes
+  useEffect(() => {
+    console.log('🔍 Analysis result state changed:', analysisResult);
+  }, [analysisResult]);
 
   const toggleSection = (section: string) => {
     const newExpanded = new Set(expandedSections);
@@ -409,6 +423,22 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
       newExpanded.add(section);
     }
     setExpandedSections(newExpanded);
+  };
+
+  const copyToClipboard = async (text: string, id: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCommands(prev => new Set([...prev, id]));
+      setTimeout(() => {
+        setCopiedCommands(prev => {
+          const newSet = new Set(prev);
+          newSet.delete(id);
+          return newSet;
+        });
+      }, 2000);
+    } catch (error) {
+      console.error('Failed to copy:', error);
+    }
   };
 
   const getScoreColor = (score: number) => {
@@ -581,6 +611,56 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
                   </button>
                 </div>
               </motion.div>
+            </div>
+
+            {/* OpenAI Key Input */}
+            <div className="mt-8 glass-strong rounded-2xl p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <Brain className="w-6 h-6 text-purple-400" />
+                <h3 className="text-lg font-bold text-white">Enhanced AI Analysis (Optional)</h3>
+              </div>
+              
+              {!showOpenaiInput ? (
+                <div className="text-center">
+                  <p className="text-gray-300 mb-4">
+                    Add your OpenAI API key for enhanced AI insights and recommendations
+                  </p>
+                  <button
+                    onClick={() => setShowOpenaiInput(true)}
+                    className="px-6 py-3 bg-gradient-to-r from-purple-500 to-pink-500 rounded-xl font-bold text-white hover:scale-105 transition-transform morph-button"
+                  >
+                    <Key className="w-4 h-4 inline mr-2" />
+                    Add OpenAI Key
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <input
+                    type="password"
+                    placeholder="sk-..."
+                    value={openaiKey}
+                    onChange={(e) => setOpenaiKey(e.target.value)}
+                    className="w-full px-4 py-3 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-purple-400 focus:outline-none font-medium"
+                  />
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => setShowOpenaiInput(false)}
+                      className="flex-1 py-3 glass rounded-xl font-bold text-white hover:scale-105 transition-transform magnetic"
+                    >
+                      Save Key
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowOpenaiInput(false);
+                        setOpenaiKey('');
+                      }}
+                      className="px-4 py-3 glass rounded-xl text-gray-400 hover:text-white transition-colors magnetic"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Tips */}
@@ -863,9 +943,23 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
     );
   }
 
+  // CRITICAL: Check if we have analysis results before rendering
   if (!analysisResult) {
-    return null;
+    console.log('⚠️ No analysis result available, showing loading state');
+    return (
+      <div className="min-h-screen bg-black cyber-grid">
+        <div className="animated-bg" />
+        <div className="flex items-center justify-center min-h-screen">
+          <div className="text-center">
+            <div className="liquid-loader mx-auto mb-4" />
+            <p className="text-gray-300">Preparing analysis results...</p>
+          </div>
+        </div>
+      </div>
+    );
   }
+
+  console.log('✅ Rendering analysis results:', analysisResult);
 
   return (
     <div className="min-h-screen bg-black cyber-grid">
@@ -1035,6 +1129,132 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({ repo, user, onB
                     </div>
                   ))}
                 </div>
+              </div>
+
+              {/* ESLint Details */}
+              <div className="glass-strong rounded-2xl p-6 mb-8">
+                <button
+                  onClick={() => toggleSection('eslint')}
+                  className="w-full flex items-center justify-between mb-6"
+                >
+                  <div className="flex items-center gap-3">
+                    <Code className="w-6 h-6 text-blue-400" />
+                    <h2 className="text-xl font-bold text-white">ESLint Analysis</h2>
+                    <span className="px-3 py-1 bg-blue-500/20 text-blue-400 rounded-full text-sm font-medium">
+                      {analysisResult.detailedAnalysis.eslint.totalErrors + analysisResult.detailedAnalysis.eslint.totalWarnings} issues
+                    </span>
+                  </div>
+                  {expandedSections.has('eslint') ? 
+                    <ChevronDown className="w-5 h-5 text-gray-400" /> : 
+                    <ChevronRight className="w-5 h-5 text-gray-400" />
+                  }
+                </button>
+
+                <AnimatePresence>
+                  {expandedSections.has('eslint') && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="space-y-6"
+                    >
+                      {/* ESLint Stats */}
+                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="glass p-4 rounded-xl text-center">
+                          <div className="text-2xl font-bold text-blue-400">{analysisResult.detailedAnalysis.eslint.totalFiles}</div>
+                          <div className="text-gray-400 text-sm">Files Analyzed</div>
+                        </div>
+                        <div className="glass p-4 rounded-xl text-center">
+                          <div className="text-2xl font-bold text-red-400">{analysisResult.detailedAnalysis.eslint.totalErrors}</div>
+                          <div className="text-gray-400 text-sm">Errors</div>
+                        </div>
+                        <div className="glass p-4 rounded-xl text-center">
+                          <div className="text-2xl font-bold text-yellow-400">{analysisResult.detailedAnalysis.eslint.totalWarnings}</div>
+                          <div className="text-gray-400 text-sm">Warnings</div>
+                        </div>
+                        <div className="glass p-4 rounded-xl text-center">
+                          <div className="text-2xl font-bold text-green-400">{analysisResult.detailedAnalysis.eslint.fixableIssues}</div>
+                          <div className="text-gray-400 text-sm">Auto-fixable</div>
+                        </div>
+                      </div>
+
+                      {/* Fix Command */}
+                      {analysisResult.detailedAnalysis.eslint.fixableIssues > 0 && (
+                        <div className="glass p-4 rounded-xl">
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="text-gray-400 text-sm font-medium">Quick Fix Command:</span>
+                            <button
+                              onClick={() => copyToClipboard(analysisResult.detailedAnalysis.eslint.fixCommand, 'eslint-fix')}
+                              className="p-1 glass rounded hover:bg-gray-700/20 transition-colors"
+                            >
+                              {copiedCommands.has('eslint-fix') ? (
+                                <CheckCircle className="w-4 h-4 text-green-400" />
+                              ) : (
+                                <Copy className="w-4 h-4 text-gray-400" />
+                              )}
+                            </button>
+                          </div>
+                          <code className="text-green-400 font-mono text-sm">{analysisResult.detailedAnalysis.eslint.fixCommand}</code>
+                        </div>
+                      )}
+
+                      {/* Top Rules */}
+                      {analysisResult.detailedAnalysis.eslint.topRules.length > 0 && (
+                        <div>
+                          <h3 className="text-lg font-bold text-white mb-4">Most Common Issues</h3>
+                          <div className="space-y-3">
+                            {analysisResult.detailedAnalysis.eslint.topRules.slice(0, 5).map((rule, index) => (
+                              <div key={index} className="glass p-4 rounded-xl">
+                                <div className="flex items-center justify-between mb-2">
+                                  <div className="flex items-center gap-3">
+                                    <span className={`text-sm font-bold ${rule.severity === 'error' ? 'text-red-400' : 'text-yellow-400'}`}>
+                                      {rule.rule}
+                                    </span>
+                                    {rule.fixable && (
+                                      <span className="px-2 py-1 bg-green-500/20 text-green-400 rounded text-xs">
+                                        Auto-fixable
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="text-gray-400 text-sm">{rule.count} occurrences</span>
+                                </div>
+                                <p className="text-gray-300 text-sm">{rule.description}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Worst Files */}
+                      {analysisResult.detailedAnalysis.eslint.worstFiles.length > 0 && (
+                        <div>
+                          <h3 className="text-lg font-bold text-white mb-4">Files Needing Attention</h3>
+                          <div className="space-y-3">
+                            {analysisResult.detailedAnalysis.eslint.worstFiles.slice(0, 5).map((file, index) => (
+                              <div key={index} className="glass p-4 rounded-xl">
+                                <div className="flex items-center justify-between mb-2">
+                                  <span className="text-blue-400 font-mono text-sm">{file.file}</span>
+                                  <div className="flex items-center gap-2 text-xs">
+                                    <span className="text-red-400">{file.errors} errors</span>
+                                    <span className="text-yellow-400">{file.warnings} warnings</span>
+                                  </div>
+                                </div>
+                                <div className="space-y-1">
+                                  {file.issues.slice(0, 3).map((issue, issueIndex) => (
+                                    <p key={issueIndex} className="text-gray-400 text-xs">{issue}</p>
+                                  ))}
+                                  {file.issues.length > 3 && (
+                                    <p className="text-gray-500 text-xs">+{file.issues.length - 3} more issues</p>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
               {/* Action Plan */}
