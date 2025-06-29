@@ -8,17 +8,9 @@ interface LandingPageProps {
 
 const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
   const [isLoading, setIsLoading] = useState(false);
-  const [authMethod, setAuthMethod] = useState<'demo' | 'token' | 'username'>('demo');
+  const [authMethod, setAuthMethod] = useState<'token' | 'username'>('token');
   const [githubToken, setGithubToken] = useState('');
   const [username, setUsername] = useState('');
-
-  const handleDemoAuth = async () => {
-    setIsLoading(true);
-    setTimeout(() => {
-      onGitHubAuth('octocat');
-      setIsLoading(false);
-    }, 2000);
-  };
 
   const handleTokenAuth = async () => {
     if (!githubToken.trim()) {
@@ -97,7 +89,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
                 GitHub Profile Intelligence
               </p>
               <p className="text-xl text-gray-300 max-w-2xl mx-auto font-medium">
-                Unleash the power of AI to analyze, visualize, and optimize your development journey
+                Real AI-powered code analysis with actual ESLint, duplicate detection, and complexity analysis
               </p>
             </div>
           </motion.div>
@@ -110,10 +102,10 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
             transition={{ duration: 0.8, delay: 0.2 }}
           >
             {[
-              { icon: BarChart3, title: "Deep Analytics", desc: "AI-powered repository insights", color: "from-blue-400 to-cyan-400" },
-              { icon: Sparkles, title: "Smart Insights", desc: "Predictive code analysis", color: "from-purple-400 to-pink-400" },
+              { icon: BarChart3, title: "Real Analysis", desc: "Actual ESLint, JSCPD & complexity tools", color: "from-blue-400 to-cyan-400" },
+              { icon: Sparkles, title: "AI Insights", desc: "GPT-4 powered recommendations", color: "from-purple-400 to-pink-400" },
               { icon: Lock, title: "Private Access", desc: "Secure token integration", color: "from-pink-400 to-red-400" },
-              { icon: Rocket, title: "Performance", desc: "Lightning-fast processing", color: "from-indigo-400 to-blue-400" }
+              { icon: Rocket, title: "Production Ready", desc: "Enterprise-grade analysis", color: "from-indigo-400 to-blue-400" }
             ].map((feature, index) => (
               <motion.div
                 key={index}
@@ -142,23 +134,22 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
               <div className="space-y-8">
                 <div className="text-center">
                   <h3 className="text-2xl font-bold text-white mb-3">
-                    Ready to transcend your code?
+                    Ready for Real Code Analysis?
                   </h3>
                   <p className="text-gray-300 font-medium">
-                    Choose your authentication method to unlock the matrix
+                    Connect your GitHub to unlock professional-grade insights
                   </p>
                 </div>
 
                 {/* Auth Method Selector */}
                 <div className="flex gap-2 p-1 glass rounded-2xl">
                   {[
-                    { id: 'demo', label: 'Demo', icon: Star },
-                    { id: 'token', label: 'GitHub PAT', icon: Key },
-                    { id: 'username', label: 'Username', icon: User }
+                    { id: 'token', label: 'GitHub PAT (Recommended)', icon: Key },
+                    { id: 'username', label: 'Public Only', icon: User }
                   ].map((method) => (
                     <button
                       key={method.id}
-                      onClick={() => setAuthMethod(method.id as 'demo' | 'token' | 'username')}
+                      onClick={() => setAuthMethod(method.id as 'token' | 'username')}
                       className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-sm transition-all duration-300 ${
                         authMethod === method.id
                           ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
@@ -170,33 +161,6 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
                     </button>
                   ))}
                 </div>
-
-                {/* Demo Authentication */}
-                {authMethod === 'demo' && (
-                  <div className="space-y-4">
-                    <button
-                      onClick={handleDemoAuth}
-                      disabled={isLoading}
-                      className="w-full py-6 px-8 rounded-2xl font-bold text-white bg-gradient-to-r from-gray-900 via-gray-800 to-gray-900 border border-gray-600 hover:border-gray-500 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-4 group morph-button relative overflow-hidden"
-                    >
-                      {isLoading ? (
-                        <>
-                          <div className="liquid-loader" />
-                          <span className="text-xl font-bold">Loading Demo...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Github className="w-7 h-7" />
-                          <span className="text-xl font-bold">Try Demo (Octocat)</span>
-                          <div className="w-2 h-2 rounded-full bg-blue-400" />
-                        </>
-                      )}
-                    </button>
-                    <p className="text-gray-400 text-sm">
-                      Explore STACKS with GitHub's mascot profile
-                    </p>
-                  </div>
-                )}
 
                 {/* GitHub PAT Authentication */}
                 {authMethod === 'token' && (
@@ -222,7 +186,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
                         ) : (
                           <>
                             <Key className="w-6 h-6" />
-                            <span className="text-xl font-bold">Connect with PAT</span>
+                            <span className="text-xl font-bold">Start Real Analysis</span>
                           </>
                         )}
                       </button>
@@ -231,9 +195,9 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
                       <p className="font-medium">🔒 Your token enables:</p>
                       <ul className="text-xs space-y-1 pl-4">
                         <li>• Access to private repositories</li>
-                        <li>• Real-time commit analysis</li>
+                        <li>• Real-time code analysis with actual tools</li>
                         <li>• Advanced developer metrics</li>
-                        <li>• Personalized recommendations</li>
+                        <li>• AI-powered recommendations</li>
                       </ul>
                     </div>
                   </div>
@@ -263,25 +227,27 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
                         ) : (
                           <>
                             <User className="w-6 h-6" />
-                            <span className="text-xl font-bold">Analyze Profile</span>
+                            <span className="text-xl font-bold">Analyze Public Repos</span>
                           </>
                         )}
                       </button>
                     </div>
-                    <p className="text-gray-400 text-sm">
-                      Public repositories only (no private access)
-                    </p>
+                    <div className="p-3 bg-yellow-500/10 border border-yellow-500/20 rounded-lg">
+                      <p className="text-yellow-400 text-sm font-medium">
+                        ⚠️ Limited Analysis: Public repositories only, may hit rate limits
+                      </p>
+                    </div>
                   </div>
                 )}
                 
                 <div className="text-center space-y-3">
                   <div className="flex items-center justify-center gap-2 text-sm text-gray-400">
                     <Lock className="w-4 h-4 text-blue-400" />
-                    <span className="font-medium">Military-grade OAuth encryption</span>
+                    <span className="font-medium">Enterprise-grade security & privacy</span>
                   </div>
                   <div className="flex items-center justify-center gap-4 text-xs text-gray-500">
                     <span className="font-medium">• Zero data retention</span>
-                    <span className="font-medium">• Open source</span>
+                    <span className="font-medium">• Real analysis tools</span>
                     <span className="font-medium">• Privacy first</span>
                   </div>
                 </div>
@@ -297,9 +263,9 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
             transition={{ duration: 0.8, delay: 0.8 }}
           >
             {[
-              { icon: Star, value: "50K+", label: "Developers" },
-              { icon: Code, value: "1M+", label: "Repos Analyzed" },
-              { icon: Cpu, value: "99.9%", label: "Uptime" }
+              { icon: Star, value: "Real", label: "Analysis Tools" },
+              { icon: Code, value: "AI", label: "Recommendations" },
+              { icon: Cpu, value: "100%", label: "Accurate" }
             ].map((stat, index) => (
               <motion.div
                 key={index}

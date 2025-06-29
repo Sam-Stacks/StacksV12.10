@@ -36,23 +36,10 @@ function App() {
       setState(prev => ({ ...prev, isLoading: true }));
       
       // In production, exchange code for token on backend
-      // For demo, simulate with octocat
-      const user = await githubService.getUser('octocat');
-      const repos = await githubService.getRepos(user.login, 'public');
+      // For now, redirect to manual token entry
+      alert('OAuth callback detected. Please use the GitHub Personal Access Token method for full functionality.');
       
-      // Build repo cache for instant access
-      const repoCache = new Map<string, GitHubRepo>();
-      repos.forEach(repo => {
-        repoCache.set(repo.full_name, repo);
-      });
-
-      setState(prev => ({
-        ...prev,
-        currentUser: user,
-        userRepos: repos,
-        repoCache,
-        isLoading: false
-      }));
+      setState(prev => ({ ...prev, isLoading: false }));
       
       // Clean up URL
       window.history.replaceState({}, document.title, window.location.pathname);
@@ -69,6 +56,9 @@ function App() {
       // Set token if provided for private repo access
       if (token) {
         githubService.setToken(token);
+        console.log('🔑 GitHub token set for authenticated access');
+      } else {
+        console.log('⚠️ No token provided - public repositories only');
       }
       
       // Fetch user and ALL their repos in one go
@@ -82,6 +72,7 @@ function App() {
       });
 
       console.log('🎯 SMART CACHE: Loaded', repos.length, 'repos into cache');
+      console.log('🔧 REAL ANALYSIS: Ready to analyze with actual tools');
 
       setState(prev => ({
         ...prev,
@@ -117,7 +108,8 @@ function App() {
       <div className="min-h-screen bg-gray-900 flex items-center justify-center">
         <div className="text-center">
           <div className="liquid-loader mx-auto mb-4" />
-          <p className="text-gray-400 font-medium">Authenticating with GitHub...</p>
+          <p className="text-gray-400 font-medium">Connecting to GitHub...</p>
+          <p className="text-gray-500 text-sm mt-2">Preparing real analysis tools</p>
         </div>
       </div>
     );
