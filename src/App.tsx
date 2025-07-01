@@ -13,6 +13,13 @@ interface AppState {
   repoCache: Map<string, GitHubRepo>;
 }
 
+/**
+ * Main application component for GitHub authentication and repository browsing.
+ *
+ * Handles user authentication via OAuth or manual login, manages application state including user data and repository cache, and renders either the dashboard or landing page with animated transitions based on authentication status.
+ *
+ * @returns The root React element for the application.
+ */
 function App() {
   const [state, setState] = useState<AppState>({
     currentUser: null,
