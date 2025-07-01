@@ -659,6 +659,7 @@ class RealCodeQualityEngine {
       const issueCount = (cat.errors || 0) + (cat.warnings || 0);
       score -= Math.min(25, issueCount * weight);
     }
+    score = Math.max(0, score);
 
     score -= Math.min(20, duplicates.percentage * 2); // Max 20 points for duplicates
     score -= Math.min(15, complexity.circularDependencies.length * 5); // Max 15 points for circular deps
