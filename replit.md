@@ -79,6 +79,8 @@ The application follows a monorepo structure with clear separation between clien
 
 ### Environment Configuration
 - **DATABASE_URL**: Required environment variable for PostgreSQL connection
+- **VITE_OPENAI_API_KEY**: OpenAI API key for deep AI insights and code analysis (format: sk-proj-your_key_here)
+- **OPENAI_API_KEY**: Server-side OpenAI API key for backend AI recommendations
 - **GitHub Tokens**: Managed client-side for API access
 - **Build Scripts**: Separate dev/build/start commands for different environments
 
@@ -103,9 +105,28 @@ Preferred communication style: Simple, everyday language.
   - Integrated OpenAI API for generating personalized AI recommendations
   - Replaced mock data with real-time analysis of actual repository code
   - Added intelligent metrics calculation and technical debt estimation
+  - Configured VITE_OPENAI_API_KEY environment variable for deep AI insights tab
+  - Updated to use gpt-4o model (latest OpenAI model released May 13, 2024)
+
+## AI Analysis Features
+
+### Deep AI Insights
+The application includes a comprehensive Deep AI Analysis tab that provides:
+- **Architecture Analysis**: Evaluates code structure, patterns, and design decisions
+- **Performance Insights**: Identifies bottlenecks and optimization opportunities
+- **Security Assessment**: Detects vulnerabilities and security best practices
+- **Market Analysis**: Compares with similar repositories and identifies opportunities
+- **Tech Stack Recommendations**: Suggests modern tools and frameworks
+- **Innovation Scoring**: Rates technical innovation and market viability
+
+To enable deep AI insights:
+1. Set the `VITE_OPENAI_API_KEY` environment variable
+2. Format: `VITE_OPENAI_API_KEY=sk-proj-your_key_here`
+3. The Deep AI Analysis tab will automatically activate when the key is configured
 
 ## Changelog
 
 Changelog:
+- July 02, 2025. Configured VITE_OPENAI_API_KEY for deep AI insights
 - July 02, 2025. Migration completed from Bolt to Replit
 - July 02, 2025. Initial setup

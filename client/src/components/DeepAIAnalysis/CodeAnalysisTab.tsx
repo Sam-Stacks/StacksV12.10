@@ -187,7 +187,7 @@ Be brutally honest but constructive. Provide value that developers can act on im
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        model: 'gpt-4',
+        model: 'gpt-4o',  // Using the latest OpenAI model (released May 13, 2024)
         messages: [
           {
             role: 'system',
@@ -199,7 +199,8 @@ Be brutally honest but constructive. Provide value that developers can act on im
           }
         ],
         max_tokens: 4000,
-        temperature: 0.3
+        temperature: 0.3,
+        response_format: { type: "json_object" }
       })
     });
 

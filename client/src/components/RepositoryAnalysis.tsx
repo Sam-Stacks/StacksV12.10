@@ -144,7 +144,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'quality' | 'security' | 'recommendations' | 'ai-insights'>('overview');
   const [githubToken, setGithubToken] = useState('');
-  const [openaiKey, setOpenaiKey] = useState('');
+  const [openaiKey, setOpenaiKey] = useState(import.meta.env.VITE_OPENAI_API_KEY || '');
   const [showSettings, setShowSettings] = useState(false);
 
   // Smart analysis using cached repo data AND the stored GitHub token
