@@ -1,0 +1,92 @@
+# Repository Architecture Guide
+
+## Overview
+
+This is a full-stack web application built with React and Express.js that provides GitHub repository analysis with AI-powered recommendations. The application allows users to authenticate with GitHub, browse their repositories, and receive detailed code quality analysis and improvement suggestions.
+
+## System Architecture
+
+The application follows a monorepo structure with clear separation between client and server code:
+
+- **Frontend**: React-based SPA with TypeScript, using Vite as the build tool
+- **Backend**: Express.js server with TypeScript support
+- **Database**: PostgreSQL with Drizzle ORM (using Neon serverless)
+- **Styling**: Tailwind CSS with shadcn/ui components
+- **Authentication**: GitHub OAuth integration
+
+## Key Components
+
+### Frontend Architecture
+- **Framework**: React 18 with TypeScript
+- **Build Tool**: Vite with hot module replacement
+- **Styling**: Tailwind CSS with custom design system
+- **UI Components**: shadcn/ui component library with Radix UI primitives
+- **Animations**: Framer Motion for smooth transitions
+- **State Management**: React hooks with local state management
+- **API Layer**: Custom GitHub service with REST API integration
+
+### Backend Architecture
+- **Framework**: Express.js with TypeScript
+- **Database**: PostgreSQL via Neon serverless connection
+- **ORM**: Drizzle ORM with schema-first approach
+- **Authentication**: Session-based with connect-pg-simple
+- **API Design**: RESTful endpoints under `/api` prefix
+- **Development**: Hot reload with tsx for TypeScript execution
+
+### Database Schema
+- **Users Table**: Basic user authentication and profile data
+- **Schema Location**: `shared/schema.ts` for type safety across client/server
+- **Migrations**: Drizzle Kit for database schema management
+
+## Data Flow
+
+1. **User Authentication**: GitHub OAuth or Personal Access Token
+2. **Repository Fetching**: GitHub API integration for user repositories
+3. **Code Analysis**: Multiple analysis services including AI-powered recommendations
+4. **Caching**: In-memory repository cache to reduce API calls
+5. **Real-time Updates**: Live analysis results with loading states
+
+## External Dependencies
+
+### Core Dependencies
+- **@neondatabase/serverless**: Serverless PostgreSQL connection
+- **drizzle-orm**: Type-safe database operations
+- **@tanstack/react-query**: Server state management (included but not actively used)
+- **framer-motion**: Animation library for UI transitions
+
+### GitHub Integration
+- **GitHub REST API**: Repository data, user information, security alerts
+- **OAuth Flow**: Authentication via GitHub OAuth apps
+- **Personal Access Tokens**: Alternative authentication method
+
+### AI Services
+- **Code Quality Analysis**: Custom analysis engine for code quality metrics
+- **AI Recommendations**: Integration points for AI-powered suggestions
+- **Security Analysis**: GitHub security advisory integration
+
+## Deployment Strategy
+
+### Development
+- **Hot Reload**: Vite dev server with Express.js backend
+- **Environment**: NODE_ENV=development with tsx for TypeScript execution
+- **Database**: Neon serverless PostgreSQL with connection pooling
+
+### Production Build
+- **Frontend**: Vite production build to `dist/public`
+- **Backend**: esbuild bundling of Express server to `dist/`
+- **Static Assets**: Express serves built frontend assets
+- **Database**: Production Neon database with environment-based configuration
+
+### Environment Configuration
+- **DATABASE_URL**: Required environment variable for PostgreSQL connection
+- **GitHub Tokens**: Managed client-side for API access
+- **Build Scripts**: Separate dev/build/start commands for different environments
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## Changelog
+
+Changelog:
+- July 02, 2025. Initial setup
