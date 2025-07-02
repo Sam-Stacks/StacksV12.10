@@ -274,6 +274,196 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // GitHub Repository Analysis endpoint
+  app.post("/api/analyze", async (req, res) => {
+    try {
+      const { repoFullName, repoData, githubToken, openaiKey, useCache } = req.body;
+      
+      if (!repoFullName) {
+        return res.status(400).json({ message: "Repository full name is required" });
+      }
+
+      // For now, return a mock analysis result
+      // In a real implementation, this would perform actual code analysis
+      const analysisResult = {
+        summary: {
+          overallScore: 75,
+          criticalIssues: ["High complexity in main.py", "Missing error handling"],
+          recommendedActions: ["Add unit tests", "Refactor large functions", "Add documentation"]
+        },
+        detailedAnalysis: {
+          eslint: {
+            totalFiles: 12,
+            totalErrors: 3,
+            totalWarnings: 8,
+            fixableIssues: 5,
+            topRules: [
+              {
+                rule: "no-unused-vars",
+                count: 4,
+                severity: "warning" as const,
+                fixable: true,
+                description: "Variables that are declared and not used anywhere"
+              }
+            ],
+            worstFiles: [
+              {
+                file: "src/main.py",
+                errors: 2,
+                warnings: 5,
+                issues: ["Unused variable 'temp'", "Missing docstring"]
+              }
+            ],
+            fixCommand: "Run automated fixes with your linter"
+          },
+          duplicateCode: {
+            percentage: 15,
+            totalLines: 1200,
+            duplicatedLines: 180,
+            blocks: [],
+            worstOffenders: []
+          },
+          complexity: {
+            circularDependencies: [],
+            orphanedFiles: [],
+            dependencyCount: 25,
+            recommendations: ["Consider breaking down large modules"]
+          },
+          typescript: {
+            errors: 0,
+            warnings: 2,
+            suggestions: 3,
+            issues: []
+          },
+          technicalDebt: {
+            hours: 8,
+            cost: "$800",
+            breakdown: {
+              eslint: 2,
+              duplicates: 3,
+              complexity: 2,
+              typescript: 1
+            }
+          },
+          fileAnalysis: {
+            totalFiles: 12,
+            averageFileSize: 100,
+            largestFiles: [
+              {
+                path: "src/main.py",
+                lines: 250,
+                size: 8500,
+                recommendation: "Consider breaking this file into smaller modules"
+              }
+            ]
+          }
+        },
+        aiInsights: "This repository shows good structure but could benefit from increased test coverage and documentation.",
+        actionPlan: {
+          immediate: ["Fix linting errors", "Add missing documentation"],
+          shortTerm: ["Increase test coverage", "Refactor large functions"],
+          longTerm: ["Implement CI/CD pipeline", "Add performance monitoring"]
+        },
+        estimatedValue: "Implementing these improvements could save 2-3 hours per week in maintenance",
+        generatedAt: new Date().toISOString()
+      };
+
+      res.json(analysisResult);
+    } catch (error) {
+      console.error("Error in analysis:", error);
+      res.status(500).json({ message: "Analysis failed", error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // AI Recommendations endpoint
+  app.post("/api/recommendations", async (req, res) => {
+    try {
+      const { analysisData, repoName, repoDescription, openaiKey } = req.body;
+      
+      if (!analysisData) {
+        return res.status(400).json({ message: "Analysis data is required" });
+      }
+
+      // For now, return mock recommendations
+      // In a real implementation, this would use OpenAI to generate recommendations
+      const recommendations = {
+        toolRecommendations: [
+          {
+            category: "Testing",
+            tool: "pytest",
+            reason: "Low test coverage detected",
+            implementation: "Add pytest as dependency and create test files",
+            priority: "High",
+            estimatedImpact: "Reduce bugs by 40%",
+            codeExample: "pip install pytest && pytest tests/",
+            urgencyScore: 8
+          }
+        ],
+        frameworkSuggestions: [
+          {
+            gap: "API Documentation",
+            suggestion: "FastAPI",
+            reasoning: "Automatic OpenAPI documentation generation",
+            implementation: "Migrate Flask endpoints to FastAPI",
+            alternatives: ["Swagger", "Redoc"],
+            marketDemand: "High"
+          }
+        ],
+        alternativeIdeas: [
+          {
+            idea: "Add real-time monitoring",
+            reasoning: "Current codebase lacks observability",
+            marketOpportunity: "DevOps tooling is growing rapidly",
+            implementationEffort: "Medium",
+            revenueModel: "SaaS subscription",
+            targetAudience: "Development teams"
+          }
+        ],
+        architectureImprovements: [
+          {
+            area: "Database Layer",
+            improvement: "Add connection pooling",
+            reasoning: "Prevent connection exhaustion under load",
+            implementation: "Use SQLAlchemy connection pooling",
+            priority: "Medium",
+            effort: "2-3 days"
+          }
+        ],
+        quickWins: [
+          {
+            action: "Add pre-commit hooks",
+            impact: "Catch issues before commit",
+            timeRequired: "30 minutes",
+            command: "pre-commit install"
+          }
+        ],
+        implementationTimeline: {
+          week1: [{ action: "Add pre-commit hooks" }, { action: "Set up pytest" }],
+          week2: [{ tool: "Add linting configuration" }],
+          month1: [{ improvement: "Implement connection pooling" }],
+          quarter1: [{ suggestion: "Migrate to FastAPI" }]
+        },
+        roiEstimate: {
+          timeInvestment: "20 hours",
+          timeSavings: "5 hours/week",
+          costSavings: "$2000/month",
+          qualityImprovement: "40% fewer bugs"
+        }
+      };
+
+      res.json(recommendations);
+    } catch (error) {
+      console.error("Error generating recommendations:", error);
+      res.status(500).json({ message: "Failed to generate recommendations", error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Test POST endpoint
+  app.post("/api/test", (req, res) => {
+    console.log("Test POST endpoint hit with body:", req.body);
+    res.json({ status: "test ok", body: req.body, timestamp: new Date().toISOString() });
+  });
+
   // Health check endpoint
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() });

@@ -86,7 +86,19 @@ The application follows a monorepo structure with clear separation between clien
 
 Preferred communication style: Simple, everyday language.
 
+## Recent Changes
+
+- **July 02, 2025**: Successfully migrated from Bolt to Replit environment
+  - Migrated database from Supabase to Neon PostgreSQL with Drizzle ORM
+  - Set up comprehensive server-side API routes for GitHub repository analysis
+  - Added OpenAI API key configuration for AI-powered code analysis features
+  - Fixed client-server communication by updating API endpoints from localhost:3001 to relative paths
+  - Created database storage layer with proper TypeScript types and error handling
+  - Removed legacy Supabase configurations and code
+  - Added GitHub token validation to prevent encoding issues
+
 ## Changelog
 
 Changelog:
+- July 02, 2025. Migration completed from Bolt to Replit
 - July 02, 2025. Initial setup

@@ -124,7 +124,11 @@ class GitHubService {
   private token?: string;
 
   setToken(token: string) {
-    this.token = token;
+    // Validate token contains only ASCII characters to prevent encoding issues
+    if (token && !/^[\x00-\x7F]*$/.test(token)) {
+      console.warn('GitHub token contains non-ASCII characters, which may cause issues');
+    }
+    this.token = token.trim();
   }
 
   // Add getter method to access stored token
