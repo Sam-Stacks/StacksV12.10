@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Brain, 
   Zap, 
@@ -86,6 +86,7 @@ const CodeAnalysisTab: React.FC<CodeAnalysisTabProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedItem, setCopiedItem] = useState<string | null>(null);
+  const [messageIndex, setMessageIndex] = useState(0);
 
   // Advanced AI Analysis using OpenAI with structured prompts
   const generateDeepAnalysis = async (): Promise<AIAnalysisData> => {
@@ -398,20 +399,97 @@ Be brutally honest but constructive. Provide value that developers can act on im
     );
   }
 
+  const messages = [
+    { 
+      title: "Deep AI Analysis in Progress", 
+      subtitle: "AI is reading your code... without judgment (mostly)",
+      tip: "Take a deep breath in... and out... Your code is fine, probably."
+    },
+    { 
+      title: "Analyzing Architecture Patterns", 
+      subtitle: "Looking for spaghetti code... hopefully finding linguine instead",
+      tip: "Remember: Even Google started with messy code. You're in good company."
+    },
+    { 
+      title: "Scanning for Security Issues", 
+      subtitle: "Checking if you stored passwords in comments (we won't tell)",
+      tip: "Fun fact: 60% of developers have accidentally committed API keys. It's okay, we've all been there."
+    },
+    { 
+      title: "Evaluating Performance", 
+      subtitle: "Counting nested loops... please be under 10",
+      tip: "While you wait: Stand up, stretch, touch your toes. Your back will thank you."
+    },
+    { 
+      title: "Generating Recommendations", 
+      subtitle: "Teaching AI to be constructive, not destructive",
+      tip: "Remember: Every expert was once a beginner. Your code is a journey, not a destination."
+    }
+  ];
+
+  useEffect(() => {
+    if (loading) {
+      const interval = setInterval(() => {
+        setMessageIndex((prev) => (prev + 1) % messages.length);
+      }, 4000);
+      return () => clearInterval(interval);
+    }
+  }, [loading, messages.length]);
+
   if (loading) {
+
     return (
-      <div className="p-8 text-center">
+      <div className="p-8 text-center max-w-2xl mx-auto">
         <motion.div
           animate={{ rotate: 360 }}
-          transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-          className="w-16 h-16 mx-auto mb-4"
+          transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
+          className="w-20 h-20 mx-auto mb-6"
         >
           <Brain className="w-full h-full text-purple-400" />
         </motion.div>
-        <h3 className="text-xl font-bold mb-2">Deep AI Analysis in Progress</h3>
-        <p className="text-gray-400">
-          Analyzing codebase, architecture, and market opportunities...
-        </p>
+        
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={messageIndex}
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            transition={{ duration: 0.5 }}
+            className="mb-8"
+          >
+            <h3 className="text-2xl font-bold mb-3 bg-gradient-to-r from-purple-400 to-blue-400 bg-clip-text text-transparent">
+              {messages[messageIndex].title}
+            </h3>
+            <p className="text-gray-400 text-lg mb-6">
+              {messages[messageIndex].subtitle}
+            </p>
+            <div className="bg-purple-500/10 border border-purple-500/20 rounded-xl p-4">
+              <p className="text-purple-300 text-sm italic">
+                💭 {messages[messageIndex].tip}
+              </p>
+            </div>
+          </motion.div>
+        </AnimatePresence>
+        
+        <div className="mt-8">
+          <div className="w-full bg-gray-700/30 rounded-full h-2 mb-2">
+            <motion.div
+              className="bg-gradient-to-r from-purple-500 to-blue-500 h-2 rounded-full"
+              initial={{ width: "0%" }}
+              animate={{ width: "90%" }}
+              transition={{ duration: 30, ease: "easeInOut" }}
+            />
+          </div>
+          <p className="text-xs text-gray-500">This might take a moment... AI is thinking really hard</p>
+        </div>
+
+        <motion.div
+          className="mt-6 text-purple-400"
+          animate={{ scale: [1, 1.1, 1] }}
+          transition={{ duration: 2, repeat: Infinity }}
+        >
+          <Clock className="w-6 h-6 mx-auto" />
+        </motion.div>
       </div>
     );
   }

@@ -119,6 +119,7 @@ const AIRecommendations: React.FC<AIRecommendationsProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['quickWins']));
   const [copiedCommands, setCopiedCommands] = useState<Set<string>>(new Set());
+  const [loadingMessageIndex, setLoadingMessageIndex] = useState(0);
 
   useEffect(() => {
     generateRecommendations();
@@ -219,18 +220,106 @@ const AIRecommendations: React.FC<AIRecommendationsProps> = ({
     }
   };
 
+  const loadingMessages = [
+    { 
+      title: "Generating AI Recommendations",
+      subtitle: "AI is consulting with senior developers...",
+      tip: "Did you know? The best code is the code you don't have to write."
+    },
+    { 
+      title: "Analyzing Code Patterns", 
+      subtitle: "Looking for opportunities to make your code shine...",
+      tip: "Fun fact: Even the best developers Google basic syntax sometimes."
+    },
+    { 
+      title: "Calculating Tech Debt", 
+      subtitle: "Converting TODO comments into actual time estimates...",
+      tip: "Remember: Technical debt is like a credit card - pay it off regularly!"
+    },
+    { 
+      title: "Finding Best Practices", 
+      subtitle: "Comparing your code with industry standards (no judgment)...",
+      tip: "Pro tip: 'It works on my machine' is not a deployment strategy."
+    },
+    { 
+      title: "Crafting Recommendations", 
+      subtitle: "Making suggestions that won't hurt your feelings...",
+      tip: "Every developer has written code they're not proud of. Growth is what matters!"
+    }
+  ];
+
+  useEffect(() => {
+    if (loading) {
+      const interval = setInterval(() => {
+        setLoadingMessageIndex((prev) => (prev + 1) % loadingMessages.length);
+      }, 3500);
+      return () => clearInterval(interval);
+    }
+  }, [loading]);
+
   if (loading) {
     return (
       <div className="glass-strong rounded-2xl p-8">
-        <div className="text-center">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-purple-400 to-pink-400 flex items-center justify-center glow-neon mx-auto mb-4">
-            <Brain className="w-8 h-8 text-white animate-pulse" />
+        <div className="text-center max-w-2xl mx-auto">
+          <motion.div
+            animate={{ 
+              rotate: [0, 5, -5, 0],
+              scale: [1, 1.05, 0.95, 1]
+            }}
+            transition={{ 
+              duration: 3,
+              repeat: Infinity,
+              repeatType: "reverse"
+            }}
+            className="w-20 h-20 rounded-2xl bg-gradient-to-br from-purple-400 to-pink-400 flex items-center justify-center glow-neon mx-auto mb-6"
+          >
+            <Brain className="w-10 h-10 text-white" />
+          </motion.div>
+          
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={loadingMessageIndex}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              transition={{ duration: 0.5 }}
+              className="mb-6"
+            >
+              <h3 className="text-2xl font-bold text-white mb-3">
+                {loadingMessages[loadingMessageIndex].title}
+              </h3>
+              <p className="text-gray-300 text-lg mb-4">
+                {loadingMessages[loadingMessageIndex].subtitle}
+              </p>
+              <div className="bg-purple-500/10 border border-purple-500/20 rounded-xl p-4">
+                <p className="text-purple-300 text-sm italic">
+                  💡 {loadingMessages[loadingMessageIndex].tip}
+                </p>
+              </div>
+            </motion.div>
+          </AnimatePresence>
+          
+          <div className="mt-6">
+            <div className="w-full bg-gray-700/30 rounded-full h-2 mb-2">
+              <motion.div
+                className="bg-gradient-to-r from-purple-500 via-pink-500 to-purple-500 h-2 rounded-full"
+                initial={{ width: "0%" }}
+                animate={{ width: "85%" }}
+                transition={{ duration: 20, ease: "easeInOut" }}
+              />
+            </div>
+            <p className="text-xs text-gray-500">AI is working hard to provide valuable insights...</p>
           </div>
-          <h3 className="text-2xl font-bold text-white mb-4">Generating AI Recommendations</h3>
-          <p className="text-gray-300 mb-6">
-            Analyzing your codebase patterns and generating intelligent suggestions...
-          </p>
-          <div className="liquid-loader mx-auto" />
+
+          <motion.div
+            className="mt-4 flex justify-center gap-2"
+            animate={{ opacity: [0.3, 1, 0.3] }}
+            transition={{ duration: 1.5, repeat: Infinity }}
+          >
+            {[...Array(3)].map((_, i) => (
+              <div key={i} className="w-2 h-2 bg-purple-400 rounded-full" />
+            ))}
+          </motion.div>
         </div>
       </div>
     );
