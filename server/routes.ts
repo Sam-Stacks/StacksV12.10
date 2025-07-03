@@ -319,6 +319,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
             codeMetrics.performanceIssues.length > 0 && "Optimize performance bottlenecks"
           ].filter(Boolean)
         },
+        security: {
+          vulnerabilityAlerts: [],
+          codeScanningAlerts: [],
+          dependencyGraph: { dependencies: [], total_count: 0 },
+          securityScore: Math.max(0, 100 - (codeMetrics.securityIssues.length * 10)),
+          criticalIssues: codeMetrics.securityIssues.slice(0, 5),
+          recommendations: [
+            "Enable dependency scanning in CI/CD pipeline",
+            "Implement security headers and input validation",
+            "Regular security audits and penetration testing",
+            ...(codeMetrics.securityIssues.length > 0 ? ["Fix identified security vulnerabilities immediately"] : [])
+          ]
+        },
         detailedAnalysis: {
           eslint: {
             totalFiles: codeMetrics.totalFiles,

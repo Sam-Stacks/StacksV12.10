@@ -29,6 +29,7 @@ import { GitHubRepo, GitHubUser } from '../types/github';
 import { githubService } from '../services/github';
 import AIRecommendations from './AIRecommendations';
 import DeepAIAnalysis from './DeepAIAnalysis/CodeAnalysisTab';
+import SecurityTab from './SecurityTab';
 
 interface RepositoryAnalysisProps {
   repo: GitHubRepo;
@@ -43,6 +44,14 @@ interface AnalysisData {
     overallScore: number;
     criticalIssues: string[];
     recommendedActions: string[];
+  };
+  security?: {
+    vulnerabilityAlerts: any[];
+    codeScanningAlerts: any[];
+    dependencyGraph: any;
+    securityScore: number;
+    criticalIssues: string[];
+    recommendations: string[];
   };
   detailedAnalysis: {
     eslint: {
@@ -657,6 +666,20 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                 </motion.div>
               )}
 
+              {activeTab === 'security' && (
+                <motion.div
+                  key="security"
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -20 }}
+                >
+                  <SecurityTab 
+                    securityData={analysisData.security}
+                    repository={repo}
+                  />
+                </motion.div>
+              )}
+
               {activeTab === 'recommendations' && (
                 <motion.div
                   key="recommendations"
@@ -665,7 +688,22 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                   exit={{ opacity: 0, y: -20 }}
                 >
                   <AIRecommendations 
-                    analysisData={analysisData.detailedAnalysis}
+                    analysisData={{
+                      ...analysisData.detailedAnalysis,
+                      overallScore: analysisData.summary.overallScore,
+                      duplicates: analysisData.detailedAnalysis.duplicateCode,
+                      recommendations: {
+                        immediate: analysisData.summary.recommendedActions.slice(0, 2),
+                        shortTerm: analysisData.summary.recommendedActions.slice(2, 4),
+                        longTerm: analysisData.summary.recommendedActions.slice(4)
+                      },
+                      commands: {
+                        eslintFix: analysisData.detailedAnalysis.eslint.fixCommand,
+                        duplicateRefactor: ["Review and refactor duplicate code blocks"],
+                        complexityFix: ["Break down complex functions", "Extract reusable components"],
+                        typescriptFix: ["Fix TypeScript errors", "Add proper type annotations"]
+                      }
+                    }}
                     repoName={repo.name}
                     repoDescription={repo.description}
                     openaiKey={openaiKey}
