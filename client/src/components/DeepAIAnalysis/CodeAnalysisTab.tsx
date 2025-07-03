@@ -18,8 +18,10 @@ import {
   RefreshCw,
   Copy,
   ExternalLink,
-  Download
+  Download,
+  Wind
 } from 'lucide-react';
+import BreatheWithCode from '../BreatheWithCode';
 
 interface AIInsight {
   type: 'architecture' | 'performance' | 'security' | 'maintainability' | 'opportunity';
@@ -87,6 +89,7 @@ const CodeAnalysisTab: React.FC<CodeAnalysisTabProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [copiedItem, setCopiedItem] = useState<string | null>(null);
   const [messageIndex, setMessageIndex] = useState(0);
+  const [showBreathing, setShowBreathing] = useState(false);
 
   // Advanced AI Analysis using OpenAI with structured prompts
   const generateDeepAnalysis = async (): Promise<AIAnalysisData> => {
@@ -437,6 +440,9 @@ Be brutally honest but constructive. Provide value that developers can act on im
   }, [loading, messages.length]);
 
   if (loading) {
+    if (showBreathing) {
+      return <BreatheWithCode onComplete={() => setShowBreathing(false)} />;
+    }
 
     return (
       <div className="p-8 text-center max-w-2xl mx-auto">
@@ -490,6 +496,21 @@ Be brutally honest but constructive. Provide value that developers can act on im
         >
           <Clock className="w-6 h-6 mx-auto" />
         </motion.div>
+
+        {/* Breathe with Code button */}
+        <motion.button
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 1 }}
+          onClick={() => setShowBreathing(true)}
+          className="mt-8 px-6 py-3 bg-gradient-to-r from-purple-600/20 to-blue-600/20 rounded-xl 
+                     border border-purple-500/30 hover:border-purple-500/50 transition-all
+                     flex items-center gap-2 mx-auto group"
+        >
+          <Wind className="w-5 h-5 text-purple-400 group-hover:animate-pulse" />
+          <span className="text-purple-300 font-medium">Try Breathe with Code</span>
+        </motion.button>
+        <p className="text-xs text-gray-500 mt-2">A mindfulness exercise while you wait</p>
       </div>
     );
   }

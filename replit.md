@@ -107,6 +107,8 @@ Preferred communication style: Simple, everyday language.
   - Added intelligent metrics calculation and technical debt estimation
   - Configured VITE_OPENAI_API_KEY environment variable for deep AI insights tab
   - Updated to use gpt-4o model (latest OpenAI model released May 13, 2024)
+  - Added developer meditation loading screens with rotating messages
+  - Implemented 'Breathe with Code' mindfulness feature for long processing times
 
 ## AI Analysis Features
 
@@ -123,6 +125,20 @@ To enable deep AI insights:
 1. Set the `VITE_OPENAI_API_KEY` environment variable
 2. Format: `VITE_OPENAI_API_KEY=sk-proj-your_key_here`
 3. The Deep AI Analysis tab will automatically activate when the key is configured
+
+### Breathe with Code Feature
+A mindfulness feature designed to help developers practice breathing exercises during long processing times:
+- **4-7-8 Breathing Pattern**: Scientifically-backed breathing technique for relaxation
+- **Interactive Visualization**: Animated breathing circle with visual guides
+- **Developer Zen Messages**: Humorous and calming messages related to coding
+- **Automatic Integration**: Available during AI analysis and recommendation generation
+- **Skip Option**: Users can skip the exercise if they prefer to wait normally
+
+The feature helps developers:
+- Reduce stress during wait times
+- Practice mindfulness while coding
+- Turn waiting into a productive wellness moment
+- Stay calm during long analysis processes
 
 ## Changelog
 

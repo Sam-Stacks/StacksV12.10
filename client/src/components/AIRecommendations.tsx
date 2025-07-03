@@ -25,8 +25,10 @@ import {
   Gauge,
   Shield,
   Building,
-  Briefcase
+  Briefcase,
+  Wind
 } from 'lucide-react';
+import BreatheWithCode from './BreatheWithCode';
 import type { RealCodeQualityReport } from '../services/realCodeQualityStack';
 
 interface ToolRecommendation {
@@ -120,6 +122,7 @@ const AIRecommendations: React.FC<AIRecommendationsProps> = ({
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['quickWins']));
   const [copiedCommands, setCopiedCommands] = useState<Set<string>>(new Set());
   const [loadingMessageIndex, setLoadingMessageIndex] = useState(0);
+  const [showBreathing, setShowBreathing] = useState(false);
 
   useEffect(() => {
     generateRecommendations();
@@ -258,6 +261,14 @@ const AIRecommendations: React.FC<AIRecommendationsProps> = ({
   }, [loading]);
 
   if (loading) {
+    if (showBreathing) {
+      return (
+        <div className="glass-strong rounded-2xl p-8">
+          <BreatheWithCode onComplete={() => setShowBreathing(false)} />
+        </div>
+      );
+    }
+
     return (
       <div className="glass-strong rounded-2xl p-8">
         <div className="text-center max-w-2xl mx-auto">
@@ -320,6 +331,21 @@ const AIRecommendations: React.FC<AIRecommendationsProps> = ({
               <div key={i} className="w-2 h-2 bg-purple-400 rounded-full" />
             ))}
           </motion.div>
+
+          {/* Breathe with Code button */}
+          <motion.button
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 1.5 }}
+            onClick={() => setShowBreathing(true)}
+            className="mt-8 px-6 py-3 bg-gradient-to-r from-purple-600/20 to-pink-600/20 rounded-xl 
+                       border border-purple-500/30 hover:border-purple-500/50 transition-all
+                       flex items-center gap-2 mx-auto group"
+          >
+            <Wind className="w-5 h-5 text-purple-400 group-hover:animate-pulse" />
+            <span className="text-purple-300 font-medium">Try Breathe with Code</span>
+          </motion.button>
+          <p className="text-xs text-gray-500 mt-2">Take a mindful moment while AI works</p>
         </div>
       </div>
     );
