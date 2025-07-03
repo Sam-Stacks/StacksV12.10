@@ -89,11 +89,17 @@ const SecurityTab: React.FC<SecurityTabProps> = ({ securityData, repository }) =
             Security Score: {securityData.securityScore || 100}/100
           </h3>
           <p className="text-gray-300">
-            {securityData.criticalIssues?.length || 0} critical issues detected
+            {securityData.criticalIssues?.length || 0} code security issues detected
+          </p>
+          <p className="text-gray-400 text-sm mt-1">
+            (hardcoded secrets, injection risks, etc.)
           </p>
         </div>
 
         {/* Security Summary */}
+        <div className="mb-4">
+          <h4 className="text-sm font-semibold text-gray-400 mb-2 text-center">Dependency Vulnerabilities from GitHub</h4>
+        </div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="glass p-4 rounded-xl text-center">
             <ShieldAlert className="w-6 h-6 text-red-400 mx-auto mb-2" />

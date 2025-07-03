@@ -304,6 +304,91 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const codeMetrics = codeAnalysisService.analyzeRepository(files);
       console.log(`[Analysis] Code analysis complete. Maintainability score: ${codeMetrics.maintainabilityScore}`);
 
+      // Fetch GitHub security data
+      let securityData = {
+        vulnerabilityAlerts: [],
+        codeScanningAlerts: [],
+        dependencyGraph: { dependencies: [], total_count: 0 }
+      };
+
+      try {
+        // Try to fetch security data from GitHub
+        const headers: Record<string, string> = {
+          'Accept': 'application/vnd.github.v3+json',
+        };
+        
+        if (githubToken) {
+          headers['Authorization'] = `token ${githubToken}`;
+        }
+
+        // Fetch vulnerability alerts (requires security alerts permission)
+        try {
+          const vulnResponse = await fetch(
+            `https://api.github.com/repos/${repoFullName}/vulnerability-alerts`,
+            { headers: { ...headers, 'Accept': 'application/vnd.github.dorian-preview+json' } }
+          );
+          
+          if (vulnResponse.status === 204) {
+            console.log('[Security] Vulnerability alerts are enabled for this repo');
+          }
+        } catch (error) {
+          console.log('[Security] Could not fetch vulnerability alerts:', error);
+        }
+
+        // Fetch Dependabot alerts
+        try {
+          const dependabotResponse = await fetch(
+            `https://api.github.com/repos/${repoFullName}/dependabot/alerts`,
+            { headers }
+          );
+          
+          if (dependabotResponse.ok) {
+            const alerts = await dependabotResponse.json();
+            securityData.vulnerabilityAlerts = alerts.map((alert: any) => ({
+              id: alert.number,
+              name: alert.security_advisory?.summary || alert.security_vulnerability?.package?.name || 'Unknown',
+              severity: alert.security_advisory?.severity || alert.security_vulnerability?.severity || 'unknown',
+              description: alert.security_advisory?.description || 'No description available',
+              package: alert.security_vulnerability?.package?.name || 'Unknown package',
+              patchedVersion: alert.security_vulnerability?.first_patched_version?.identifier || 'Update available',
+              vulnerableRange: alert.security_vulnerability?.vulnerable_version_range || 'Unknown',
+              cve: alert.security_advisory?.cve_id || null,
+              publishedAt: alert.created_at
+            }));
+            console.log(`[Security] Found ${alerts.length} Dependabot alerts`);
+          }
+        } catch (error) {
+          console.log('[Security] Could not fetch Dependabot alerts:', error);
+        }
+
+        // Fetch code scanning alerts
+        try {
+          const scanResponse = await fetch(
+            `https://api.github.com/repos/${repoFullName}/code-scanning/alerts`,
+            { headers }
+          );
+          
+          if (scanResponse.ok) {
+            const scanAlerts = await scanResponse.json();
+            securityData.codeScanningAlerts = scanAlerts.map((alert: any) => ({
+              id: alert.number,
+              rule: alert.rule.description || alert.rule.id,
+              severity: alert.rule.severity || 'warning',
+              path: alert.most_recent_instance?.location?.path || 'Unknown',
+              line: alert.most_recent_instance?.location?.start_line || 0,
+              message: alert.most_recent_instance?.message?.text || alert.rule.description,
+              state: alert.state
+            })).filter((alert: any) => alert.state === 'open');
+            console.log(`[Security] Found ${scanAlerts.length} code scanning alerts`);
+          }
+        } catch (error) {
+          console.log('[Security] Could not fetch code scanning alerts:', error);
+        }
+
+      } catch (error) {
+        console.error('[Security] Error fetching security data:', error);
+      }
+
       // Generate detailed analysis result
       const analysisResult = {
         summary: {
@@ -320,17 +405,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
           ].filter(Boolean)
         },
         security: {
-          vulnerabilityAlerts: [],
-          codeScanningAlerts: [],
-          dependencyGraph: { dependencies: [], total_count: 0 },
-          securityScore: Math.max(0, 100 - (codeMetrics.securityIssues.length * 10)),
+          vulnerabilityAlerts: securityData.vulnerabilityAlerts,
+          codeScanningAlerts: securityData.codeScanningAlerts,
+          dependencyGraph: securityData.dependencyGraph,
+          // Calculate security score based on both code analysis and GitHub security data
+          securityScore: Math.max(0, 100 - 
+            (codeMetrics.securityIssues.length * 10) - 
+            (securityData.vulnerabilityAlerts.filter((a: any) => a.severity === 'critical').length * 15) -
+            (securityData.vulnerabilityAlerts.filter((a: any) => a.severity === 'high').length * 10) -
+            (securityData.vulnerabilityAlerts.filter((a: any) => a.severity === 'medium').length * 5) -
+            (securityData.vulnerabilityAlerts.filter((a: any) => a.severity === 'low').length * 2) -
+            (securityData.codeScanningAlerts.filter((a: any) => a.severity === 'error').length * 10) -
+            (securityData.codeScanningAlerts.filter((a: any) => a.severity === 'warning').length * 5)
+          ),
           criticalIssues: codeMetrics.securityIssues.slice(0, 5),
           recommendations: [
+            ...(securityData.vulnerabilityAlerts.length > 0 ? ["Update vulnerable dependencies to patched versions"] : []),
+            ...(securityData.codeScanningAlerts.length > 0 ? ["Fix code scanning alerts"] : []),
+            ...(codeMetrics.securityIssues.length > 0 ? ["Fix identified security vulnerabilities in code"] : []),
             "Enable dependency scanning in CI/CD pipeline",
             "Implement security headers and input validation",
-            "Regular security audits and penetration testing",
-            ...(codeMetrics.securityIssues.length > 0 ? ["Fix identified security vulnerabilities immediately"] : [])
-          ]
+            "Regular security audits and penetration testing"
+          ].slice(0, 6)
         },
         detailedAnalysis: {
           eslint: {
