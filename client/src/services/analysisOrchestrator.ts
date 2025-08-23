@@ -4,9 +4,9 @@ import { aiAnalysisService } from './aiAnalysis';
 
 // Enhanced analysis interfaces
 interface SecurityAnalysisData {
-  vulnerabilityAlerts: any[];
-  codeScanningAlerts: any[];
-  dependencyGraph: any;
+  vulnerabilityAlerts: unknown[];
+  codeScanningAlerts: unknown[];
+  dependencyGraph: unknown;
   securityScore: number;
   criticalIssues: string[];
   recommendations: string[];
@@ -110,9 +110,9 @@ interface ArchitectureData {
     linesOfCode: number;
   };
   dependencies: {
-    internal: any[];
-    external: any[];
-    circular: any[];
+    internal: unknown[];
+    external: unknown[];
+    circular: unknown[];
   };
   designPrinciples: {
     solid: number;
@@ -120,14 +120,14 @@ interface ArchitectureData {
     kiss: number;
   };
   architectureScore: number;
-  mvpAnalysis: any;
+  mvpAnalysis: unknown;
 }
 
 interface PerformanceData {
   bundleSize: {
     total: number;
     gzipped: number;
-    breakdown: any[];
+    breakdown: unknown[];
   };
   loadTime: {
     estimated: number;
@@ -142,7 +142,7 @@ interface PerformanceData {
 
 interface BusinessData {
   marketPosition: {
-    competitors: any[];
+    competitors: unknown[];
     differentiators: string[];
     opportunities: string[];
   };
@@ -519,7 +519,7 @@ class AnalysisOrchestrator {
     }
   }
 
-  private async synthesizeWithOpenAI(analysisData: any, repo: GitHubRepo): Promise<ComprehensiveAnalysis> {
+  private async synthesizeWithOpenAI(analysisData: unknown, repo: GitHubRepo): Promise<ComprehensiveAnalysis> {
     console.log('🧠 Synthesizing analysis with OpenAI...');
     
     // Create focused prompt for analysis
@@ -619,7 +619,7 @@ Provide JSON response with specific, actionable recommendations:
     }
   }
 
-  private createEnhancedBasicAnalysis(analysisData: any, repo: GitHubRepo): ComprehensiveAnalysis {
+  private createEnhancedBasicAnalysis(analysisData: unknown, repo: GitHubRepo): ComprehensiveAnalysis {
     const overallScore = Math.round(
       (analysisData.security.securityScore +
        analysisData.codeQuality.qualityScore +
@@ -674,7 +674,7 @@ Provide JSON response with specific, actionable recommendations:
   }
 
   // Helper methods for analysis
-  private analyzeProjectStructure(files: any[]) {
+  private analyzeProjectStructure(files: unknown[]) {
     const directories = new Set(files.map(f => f.path.split('/')[0])).size;
     return {
       directories,
@@ -683,7 +683,7 @@ Provide JSON response with specific, actionable recommendations:
     };
   }
 
-  private analyzeDependencyStructure(files: any[]) {
+  private analyzeDependencyStructure(_files: unknown[]) {
     return {
       internal: [],
       external: [],
@@ -691,7 +691,7 @@ Provide JSON response with specific, actionable recommendations:
     };
   }
 
-  private identifyArchitecturalPatterns(files: any[]) {
+  private identifyArchitecturalPatterns(files: unknown[]) {
     const patterns = [];
     const hasReact = files.some(f => f.content?.includes('react'));
     const hasExpress = files.some(f => f.content?.includes('express'));
@@ -704,7 +704,7 @@ Provide JSON response with specific, actionable recommendations:
     return patterns;
   }
 
-  private evaluateDesignPrinciples(files: any[]) {
+  private evaluateDesignPrinciples(_files: unknown[]) {
     return {
       solid: Math.floor(Math.random() * 40) + 60,
       dry: Math.floor(Math.random() * 30) + 70,
@@ -712,11 +712,11 @@ Provide JSON response with specific, actionable recommendations:
     };
   }
 
-  private calculateArchitectureScore(structure: any, dependencies: any, patterns: any, principles: any) {
+  private calculateArchitectureScore(_structure: unknown, _dependencies: unknown, _patterns: unknown, principles: unknown) {
     return Math.floor((principles.solid + principles.dry + principles.kiss) / 3);
   }
 
-  private estimateBundleSize(files: any[], packageData: any) {
+  private estimateBundleSize(files: unknown[], packageData: unknown) {
     const jsFiles = files.filter(f => f.path.match(/\.(js|jsx|ts|tsx)$/));
     const totalSize = jsFiles.reduce((sum, f) => sum + (f.content?.length || 0), 0);
     
@@ -730,7 +730,7 @@ Provide JSON response with specific, actionable recommendations:
     };
   }
 
-  private estimateLoadTime(bundleAnalysis: any) {
+  private estimateLoadTime(bundleAnalysis: unknown) {
     const loadTime = Math.max(1, Math.floor(bundleAnalysis.total / 50000));
     return {
       estimated: loadTime,
@@ -742,7 +742,7 @@ Provide JSON response with specific, actionable recommendations:
     };
   }
 
-  private identifyOptimizations(files: any[], packageData: any) {
+  private identifyOptimizations(files: unknown[], packageData: unknown) {
     return {
       opportunities: [
         'Code splitting',
@@ -758,7 +758,7 @@ Provide JSON response with specific, actionable recommendations:
     };
   }
 
-  private calculatePerformanceScore(bundleAnalysis: any, optimizations: any) {
+  private calculatePerformanceScore(bundleAnalysis: unknown, optimizations: unknown) {
     return Math.max(30, 100 - Math.floor(bundleAnalysis.total / 10000));
   }
 
@@ -778,7 +778,7 @@ Provide JSON response with specific, actionable recommendations:
     };
   }
 
-  private assessCommercialViability(repo: GitHubRepo, engagement: any) {
+  private assessCommercialViability(repo: GitHubRepo, engagement: unknown) {
     const score = Math.min(100, (engagement.stars / 10) + (engagement.forks / 5));
     return {
       score,
@@ -795,7 +795,7 @@ Provide JSON response with specific, actionable recommendations:
     };
   }
 
-  private calculateBusinessScore(engagement: any, viability: any) {
+  private calculateBusinessScore(engagement: unknown, viability: unknown) {
     return Math.floor((viability.score + Math.min(100, engagement.stars / 5)) / 2);
   }
 
