@@ -124,8 +124,8 @@ class GitHubService {
   private token?: string;
 
   setToken(token: string) {
-    // Validate token contains only ASCII characters to prevent encoding issues
-    if (token && !/^[\x00-\x7F]*$/.test(token)) {
+    // Validate token contains only printable ASCII characters to prevent encoding issues
+    if (token && !/^[\x20-\x7F]*$/.test(token)) {
       console.warn('GitHub token contains non-ASCII characters, which may cause issues');
     }
     this.token = token.trim();
@@ -215,7 +215,7 @@ class GitHubService {
     return repos;
   }
 
-  async getLanguageStats(repos: GitHubRepo[]): Promise<LanguageStats> {
+  getLanguageStats(repos: GitHubRepo[]): Promise<LanguageStats> {
     const languages: LanguageStats = {};
     
     for (const repo of repos) {
@@ -227,7 +227,7 @@ class GitHubService {
     return languages;
   }
 
-  async getRepoStats(username: string, repos: GitHubRepo[]): Promise<RepoStats> {
+  async getRepoStats(_username: string, repos: GitHubRepo[]): Promise<RepoStats> {
     const totalRepos = repos.length;
     const totalStars = repos.reduce((sum, repo) => sum + repo.stargazers_count, 0);
     const totalForks = repos.reduce((sum, repo) => sum + repo.forks_count, 0);
