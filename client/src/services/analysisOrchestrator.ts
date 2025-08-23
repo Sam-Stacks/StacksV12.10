@@ -279,14 +279,14 @@ class AnalysisOrchestrator {
     }
   }
 
-  private async collectSecurityData(repo: GitHubRepo, githubToken?: string): Promise<SecurityAnalysisData> {
+  private async collectSecurityData(repo: GitHubRepo, _githubToken?: string): Promise<SecurityAnalysisData> {
     console.log('🔒 Collecting security data...');
     
     try {
       const securityData = await this.githubService.getSecurityData(repo.full_name);
       
       // Calculate security score
-      const totalVulns = securityData.summary.total_vulnerabilities;
+      const _totalVulns = securityData.summary.total_vulnerabilities;
       const criticalVulns = securityData.summary.critical_vulnerabilities;
       const highVulns = securityData.summary.high_vulnerabilities;
       
@@ -486,7 +486,7 @@ class AnalysisOrchestrator {
     }
   }
 
-  private async collectBusinessData(repo: GitHubRepo, githubToken?: string): Promise<BusinessData> {
+  private async collectBusinessData(repo: GitHubRepo, _githubToken?: string): Promise<BusinessData> {
     console.log('💼 Collecting business intelligence data...');
     
     try {

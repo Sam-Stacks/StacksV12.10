@@ -280,7 +280,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // GitHub Repository Analysis endpoint
   app.post("/api/analyze", async (req, res) => {
     try {
-      const { repoFullName, repoData, githubToken, openaiKey, useCache } = req.body;
+      const { repoFullName, _repoData, githubToken, _openaiKey, _useCache } = req.body;
       
       if (!repoFullName) {
         return res.status(400).json({ message: "Repository full name is required" });
@@ -589,7 +589,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Health check endpoint
-  app.get("/api/health", (req, res) => {
+  app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
   });
 
