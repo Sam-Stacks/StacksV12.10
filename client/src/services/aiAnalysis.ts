@@ -5,6 +5,13 @@ interface FileContent {
   size?: number;
 }
 
+interface GitHubTreeItem {
+  path: string;
+  type: string;
+  sha: string;
+  url: string;
+}
+
 interface MVPAnalysis {
   inferredPurpose: string;
   currentState: string;
@@ -78,7 +85,7 @@ class AIAnalysisService {
       const files: FileContent[] = [];
 
       // Filter for important files (source code, config, docs)
-      const importantFiles = treeData.tree.filter((item: any) => {
+      const importantFiles = treeData.tree.filter((item: GitHubTreeItem) => {
         const path = item.path.toLowerCase();
         const isSourceFile = /\.(js|jsx|ts|tsx|py|java|cpp|c|go|rs|rb|php|cs|swift|kt|scala|clj|hs|ml|r|dart|vue|svelte)$/.test(path);
         const isConfigFile = /\.(json|yaml|yml|toml|ini|cfg|conf|config|env|dockerfile|makefile)$/.test(path);

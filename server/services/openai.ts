@@ -53,6 +53,13 @@ interface AIRecommendations {
   }>;
 }
 
+interface TimelineAction {
+  action: string;
+  impact?: string;
+  timeRequired?: string;
+  command?: string;
+}
+
 export class OpenAIService {
   private openai: OpenAI | null = null;
 
@@ -182,10 +189,10 @@ Focus on practical, implementable recommendations based on the actual issues fou
 
   private generateTimeline(recommendations: AIRecommendations) {
     const timeline = {
-      week1: [] as any[],
-      week2: [] as any[],
-      month1: [] as any[],
-      quarter1: [] as any[]
+      week1: [] as TimelineAction[],
+      week2: [] as TimelineAction[],
+      month1: [] as TimelineAction[],
+      quarter1: [] as TimelineAction[]
     };
 
     // Add quick wins to week 1

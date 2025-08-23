@@ -13,6 +13,21 @@ interface RateLimitInfo {
   limit: number;
 }
 
+interface GitHubRateLimit {
+  rate: {
+    remaining: number;
+    reset: number;
+    limit: number;
+  };
+}
+
+interface GitHubContentItem {
+  name: string;
+  path: string;
+  type: 'file' | 'dir';
+  download_url?: string;
+}
+
 export class GitHubService {
   private readonly baseUrl = 'https://api.github.com';
 
@@ -38,7 +53,7 @@ export class GitHubService {
       throw new Error(`Failed to check rate limit: ${response.statusText}`);
     }
 
-    const data = await response.json() as any;
+    const data = await response.json() as GitHubRateLimit;
     return {
       remaining: data.rate.remaining,
       reset: data.rate.reset,
@@ -70,7 +85,7 @@ export class GitHubService {
       throw new Error(`Failed to fetch repository: ${response.statusText}`);
     }
 
-    const contents = await response.json() as any[];
+    const contents = await response.json() as GitHubContentItem[];
     
     // Process files recursively
     for (const item of contents) {
@@ -118,7 +133,7 @@ export class GitHubService {
 
     if (!response.ok) return;
 
-    const contents = await response.json() as any[];
+    const contents = await response.json() as GitHubContentItem[];
 
     for (const item of contents) {
       if (processedPaths.has(item.path)) continue;

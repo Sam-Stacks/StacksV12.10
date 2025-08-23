@@ -523,7 +523,7 @@ class AnalysisOrchestrator {
     console.log('🧠 Synthesizing analysis with OpenAI...');
     
     // Create focused prompt for analysis
-    const synthesisPrompt = \`Analyze repository ${repo.name} with the following data:
+    const synthesisPrompt = `Analyze repository ${repo.name} with the following data:
 
 SECURITY: Score ${analysisData.security.securityScore}/100
 - ${analysisData.security.criticalIssues.length} critical issues
@@ -565,7 +565,7 @@ Provide JSON response with specific, actionable recommendations:
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': \`Bearer ${this.aiService['openaiApiKey']}`
+            'Authorization': `Bearer ${this.aiService['openaiApiKey']}`
           },
           body: JSON.stringify({
             model: 'gpt-3.5-turbo',
@@ -587,7 +587,7 @@ Provide JSON response with specific, actionable recommendations:
         if (!response.ok) {
           const errorText = await response.text();
           console.error('❌ OpenAI API Error:', response.status, response.statusText, errorText);
-          throw new Error(\`OpenAI API request failed with status ${response.status} (${response.statusText}): ${errorText}`);
+          throw new Error(`OpenAI API request failed with status ${response.status} (${response.statusText}): ${errorText}`);
         }
 
         const data = await response.json();
@@ -632,8 +632,8 @@ Provide JSON response with specific, actionable recommendations:
     const codeQuality = analysisData.codeQuality;
     const technicalDebtHours = codeQuality.technicalDebt.hours;
 
-    let executiveSummary = \`${repo.name} analysis: `;
-    executiveSummary += \`Overall score ${overallScore}/100. `;
+    let executiveSummary = `${repo.name} analysis: `;
+    executiveSummary += `Overall score ${overallScore}/100. `;
     executiveSummary += `Code quality: ${codeQuality.qualityScore}/100 with ${codeQuality.fileAnalysis.totalFiles} files analyzed. `;
     if (technicalDebtHours > 0) {
       executiveSummary += `Technical debt: ${technicalDebtHours} hours (${codeQuality.technicalDebt.cost}). `;
