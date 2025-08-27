@@ -38,7 +38,7 @@ function App() {
     }
   }, []);
 
-  const handleOAuthCallback = async () => {
+  const handleOAuthCallback = () => {
     try {
       setState(prev => ({ ...prev, isLoading: true }));
       

@@ -31,6 +31,48 @@ interface TypeScriptIssue {
   code: number;
 }
 
+interface GitHubTreeItem {
+  path: string;
+  type: string;
+  sha: string;
+  url: string;
+}
+
+interface ESLintResults {
+  totalFiles: number;
+  totalErrors: number;
+  totalWarnings: number;
+  fixableIssues: number;
+  detailedIssues: ESLintIssue[];
+}
+
+interface DuplicateResults {
+  percentage: number;
+  totalLines: number;
+  duplicatedLines: number;
+  blocks: DuplicateBlock[];
+}
+
+interface ComplexityResults {
+  circularDependencies: string[][];
+  orphanedFiles: string[];
+  dependencyCount: number;
+  complexFunctions: ComplexityIssue[];
+}
+
+interface TypeScriptResults {
+  errors: number;
+  warnings: number;
+  suggestions: number;
+  issues: TypeScriptIssue[];
+}
+
+interface FileResults {
+  totalFiles: number;
+  averageFileSize: number;
+  largestFiles: Array<{ file: string; size: number }>;
+}
+
 interface BrowserCodeQualityReport {
   overallScore: number;
   maintainabilityIndex: number;
@@ -181,7 +223,7 @@ class BrowserCodeQualityAnalyzer {
       const files: FileContent[] = [];
 
       // Filter for source code files
-      const sourceFiles = treeData.tree.filter((item: any) => {
+      const sourceFiles = treeData.tree.filter((item: GitHubTreeItem) => {
         const path = item.path.toLowerCase();
         const isSourceFile = /\.(js|jsx|ts|tsx|vue|svelte)$/.test(path);
         const isConfigFile = /\.(json|eslintrc|prettierrc|tsconfig)$/.test(path);
@@ -226,7 +268,7 @@ class BrowserCodeQualityAnalyzer {
     }
   }
 
-  private async analyzeESLintPatterns(): Promise<{
+  private analyzeESLintPatterns(): Promise<{
     totalFiles: number;
     totalErrors: number;
     totalWarnings: number;
@@ -419,7 +461,7 @@ class BrowserCodeQualityAnalyzer {
     this.eslintRules.set(rule, existing);
   }
 
-  private async analyzeDuplicateCode(): Promise<{
+  private analyzeDuplicateCode(): Promise<{
     percentage: number;
     totalLines: number;
     duplicatedLines: number;
@@ -507,7 +549,7 @@ class BrowserCodeQualityAnalyzer {
       .replace(/\/\*.*?\*\//g, ''); // Remove block comments
   }
 
-  private async analyzeComplexity(): Promise<{
+  private analyzeComplexity(): Promise<{
     circularDependencies: string[][];
     orphanedFiles: string[];
     dependencyCount: number;
@@ -710,7 +752,7 @@ class BrowserCodeQualityAnalyzer {
     return circular;
   }
 
-  private async analyzeTypeScriptIssues(): Promise<{
+  private analyzeTypeScriptIssues(): Promise<{
     errors: number;
     warnings: number;
     suggestions: number;
@@ -850,11 +892,11 @@ class BrowserCodeQualityAnalyzer {
   }
 
   private synthesizeResults(
-    eslintResults: any,
-    duplicateResults: any,
-    complexityResults: any,
-    typescriptResults: any,
-    fileResults: any
+    eslintResults: ESLintResults,
+    duplicateResults: DuplicateResults,
+    complexityResults: ComplexityResults,
+    typescriptResults: TypeScriptResults,
+    fileResults: FileResults
   ): BrowserCodeQualityReport {
     // Calculate overall score
     let score = 100;

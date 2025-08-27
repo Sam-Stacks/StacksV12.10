@@ -42,7 +42,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
     }
   };
 
-  const handleUsernameAuth = async () => {
+  const handleUsernameAuth = () => {
     if (!username.trim()) {
       alert('Please enter a GitHub username');
       return;

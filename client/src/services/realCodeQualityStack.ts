@@ -741,7 +741,7 @@ class RealCodeQualityStack {
     };
   }
 
-  private async runCommand(command: string, args: string[]): Promise<{ stdout: string; stderr: string }> {
+  private runCommand(command: string, args: string[]): Promise<{ stdout: string; stderr: string }> {
     return new Promise((resolve, reject) => {
       const child = spawn(command, args, {
         cwd: this.tempDir,

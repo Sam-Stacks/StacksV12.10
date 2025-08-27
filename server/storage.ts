@@ -196,7 +196,7 @@ export class MemStorage implements IStorage {
   }
 
   // Legacy user methods (keeping for compatibility)
-  async getUser(id: number): Promise<User | undefined> {
+  getUser(id: number): Promise<User | undefined> {
     return this.users.get(id);
   }
 
