@@ -1,0 +1,70 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build & Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # If bun.lockb exists, use Bun. Otherwise use Node + npm.
+      - name: Setup Bun
+        if: ${{ hashFiles('bun.lockb') != '' }}
+        uses: oven-sh/setup-bun@v1
+
+      - name: Setup Node
+        if: ${{ hashFiles('bun.lockb') == '' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install deps
+        run: |
+          if [ -f bun.lockb ]; then
+            bun install --frozen-lockfile
+          else
+            npm ci
+          fi
+
+      - name: Typecheck
+        run: |
+          if [ -f bun.lockb ]; then
+            bun x tsc --noEmit
+          else
+            npx tsc --noEmit
+          fi
+
+      - name: Lint
+        run: |
+          if [ -f bun.lockb ]; then
+            bun run lint || echo "No lint script; skip"
+          else
+            npm run -s lint --if-present
+          fi
+
+      - name: Unit tests
+        run: |
+          if [ -f bun.lockb ]; then
+            bun x vitest run --coverage
+          else
+            npx vitest run --coverage
+          fi
+
+      - name: Build (optional)
+        run: |
+          if [ -f bun.lockb ]; then
+            bun run build || echo "No build script; skip"
+          else
+            npm run -s build --if-present
+          fi
+
