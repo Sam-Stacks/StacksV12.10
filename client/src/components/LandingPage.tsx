@@ -166,6 +166,17 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
                 {authMethod === 'token' && (
                   <div className="space-y-4">
                     <div className="space-y-3">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-sm text-gray-400">Personal Access Token</span>
+                        <a
+                          href="https://github.com/settings/tokens/new?scopes=repo,read:user&description=GitHub+Profile+Intelligence"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs text-blue-400 hover:text-blue-300 underline underline-offset-2 transition-colors"
+                        >
+                          Create a new token ↗
+                        </a>
+                      </div>
                       <input
                         type="password"
                         placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
