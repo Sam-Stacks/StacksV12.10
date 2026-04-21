@@ -34,6 +34,20 @@ import AgentTrace from './AgentTrace';
 import FollowUpChat from './FollowUpChat';
 import { printBrief } from '../lib/printBrief';
 import { Share2, Download, Copy, Check } from 'lucide-react';
+import type {
+  AgentTraceStep,
+  AgentFindings,
+  AcquisitionReadinessSummary,
+  BriefRepoMeta,
+} from '@shared/schema';
+
+type AnalysisTabId =
+  | 'overview'
+  | 'acquisition'
+  | 'security'
+  | 'recommendations'
+  | 'agent'
+  | 'chat';
 
 interface RepositoryAnalysisProps {
   repo: GitHubRepo;
@@ -154,36 +168,34 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
 }) => {
   const [analysisData, setAnalysisData] = useState<(AnalysisData & {
     slug?: string;
+    briefId?: string;
     shareUrl?: string;
-    agent?: any;
-    agentTrace?: any[];
-    acquisitionReadiness?: any;
-    repoMeta?: any;
+    agent?: AgentFindings | null;
+    agentTrace?: AgentTraceStep[];
+    acquisitionScore?: number;
+    acquisitionReadiness?: AcquisitionReadinessSummary;
+    repoMeta?: BriefRepoMeta;
   }) | null>(null);
+  const [liveTrace, setLiveTrace] = useState<AgentTraceStep[]>([]);
+  const [streamPhase, setStreamPhase] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'acquisition' | 'security' | 'recommendations' | 'agent' | 'chat'>('overview');
+  const [activeTab, setActiveTab] = useState<AnalysisTabId>('overview');
   const [shareCopied, setShareCopied] = useState(false);
   const [githubToken, setGithubToken] = useState('');
   const [openaiKey, setOpenaiKey] = useState(import.meta.env.VITE_OPENAI_API_KEY || '');
   const [showSettings, setShowSettings] = useState(false);
 
-  // Smart analysis using cached repo data AND the stored GitHub token
+  // Smart analysis using cached repo data AND the stored GitHub token.
+  // Runs the legacy /api/analyze for the full code-quality envelope, AND in
+  // parallel opens the SSE stream so the agent's trace renders live as it thinks.
   const startAnalysis = async () => {
     setLoading(true);
     setError(null);
-    
-    try {
-      console.log('🚀 SMART ANALYSIS: Starting with cached repo data');
-      console.log('📊 Using repo metadata:', {
-        name: repo.name,
-        fullName: repo.full_name,
-        language: repo.language,
-        size: repo.size,
-        private: repo.private
-      });
+    setLiveTrace([]);
+    setStreamPhase(null);
 
-      // Get the stored GitHub token from the service
+    try {
       const storedToken = githubService.getToken();
       const tokenToUse = githubToken || storedToken;
 
@@ -191,21 +203,24 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
         throw new Error('This private repository requires a GitHub Personal Access Token. Please add your token in the settings above.');
       }
 
-      console.log('🔑 Using GitHub token:', tokenToUse ? 'Yes (authenticated)' : 'No (public only)');
+      const requestBody = {
+        repoFullName: repo.full_name,
+        repoData: repo,
+        githubToken: tokenToUse,
+        openaiKey: openaiKey || null,
+        useCache: true,
+      };
 
-      // Send analysis request with cached repo data + tokens
+      // Kick off the SSE stream concurrently with the main /api/analyze call.
+      // We deliberately don't await the stream — it just paints the trace UI
+      // in real time. The /api/analyze response is the source of truth for
+      // the final analysisData (which includes detailedAnalysis, etc).
+      void streamAgentTrace(requestBody);
+
       const response = await fetch('/api/analyze', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          repoFullName: repo.full_name,
-          repoData: repo, // Send cached repo data
-          githubToken: tokenToUse, // Use stored or manually entered token
-          openaiKey: openaiKey || null,
-          useCache: true // Flag to indicate we're using cached data
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(requestBody),
       });
 
       if (!response.ok) {
@@ -215,8 +230,8 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
 
       const result = await response.json();
       setAnalysisData(result);
-      
-      console.log('✅ SMART ANALYSIS: Complete with cached data optimization');
+      // Once the authoritative response lands, prefer its full trace over the streamed one.
+      if (Array.isArray(result.agentTrace)) setLiveTrace(result.agentTrace);
     } catch (error) {
       console.error('❌ Analysis failed:', error);
       const errorMessage = error instanceof Error ? error.message : 'Analysis failed';
@@ -246,6 +261,54 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
       }
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Consume the SSE stream and append AgentTraceStep events as they arrive.
+  // Falls back gracefully on parse errors so the main analyze flow is never blocked.
+  const streamAgentTrace = async (body: Record<string, unknown>) => {
+    try {
+      const res = await fetch('/api/analyze/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok || !res.body) return;
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split('\n\n');
+        buffer = events.pop() ?? '';
+        for (const evt of events) {
+          if (!evt.trim()) continue;
+          let eventName = 'message';
+          const dataLines: string[] = [];
+          for (const line of evt.split('\n')) {
+            if (line.startsWith('event:')) eventName = line.slice(6).trim();
+            else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+          }
+          const dataStr = dataLines.join('\n');
+          if (!dataStr) continue;
+          try {
+            const parsed = JSON.parse(dataStr);
+            if (eventName === 'trace') {
+              setLiveTrace((prev) => [...prev, parsed as AgentTraceStep]);
+            } else if (eventName === 'status') {
+              setStreamPhase(typeof parsed.phase === 'string' ? parsed.phase : null);
+            } else if (eventName === 'done') {
+              if (Array.isArray(parsed.agentTrace)) setLiveTrace(parsed.agentTrace);
+            }
+          } catch {
+            // ignore malformed event
+          }
+        }
+      }
+    } catch {
+      // streaming failures are non-fatal — the main /api/analyze call still produces a trace
     }
   };
 
@@ -503,6 +566,21 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
             <p className="text-gray-300 mb-6">
               Running comprehensive code quality analysis using real tools...
             </p>
+            {streamPhase && (
+              <p className="text-xs text-blue-300 mb-4 font-mono" data-testid="text-stream-phase">
+                Agent phase: {streamPhase}
+              </p>
+            )}
+            {liveTrace.length > 0 && (
+              <div className="text-left max-h-48 overflow-y-auto glass rounded-xl p-3 mb-4" data-testid="live-trace">
+                <div className="text-xs uppercase tracking-wide text-gray-400 mb-2">Live agent trace ({liveTrace.length})</div>
+                {liveTrace.slice(-6).map((s, i) => (
+                  <div key={i} className="text-xs text-gray-300 mb-1 truncate">
+                    <span className="text-blue-400">[{s.type}]</span> {s.content}
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="liquid-loader mx-auto" />
             <div className="mt-6 text-sm text-gray-400 space-y-1">
               <p>✅ Using cached repository metadata</p>
@@ -601,7 +679,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                     onClick={() => printBrief({
                       repoFullName: repo.full_name,
                       repoDescription: repo.description || '',
-                      acquisitionScore: (analysisData as any).acquisitionScore,
+                      acquisitionScore: analysisData.acquisitionScore,
                       overallScore: analysisData.summary?.overallScore,
                       agent: analysisData.agent,
                       acquisitionReadiness: analysisData.acquisitionReadiness,
@@ -627,7 +705,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                 ].map((tab) => (
                   <button
                     key={tab.id}
-                    onClick={() => setActiveTab(tab.id as any)}
+                    onClick={() => setActiveTab(tab.id as AnalysisTabId)}
                     data-testid={`tab-${tab.id}`}
                     className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-sm transition-all duration-300 ${
                       activeTab === tab.id
@@ -794,7 +872,8 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -20 }}
                 >
-                  <AgentTrace trace={analysisData.agentTrace || []} />
+                  {/* Prefer the live-streamed trace so users see thinking in real time. */}
+                  <AgentTrace trace={liveTrace.length ? liveTrace : (analysisData.agentTrace || [])} />
                 </motion.div>
               )}
 
@@ -805,7 +884,13 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -20 }}
                 >
-                  <FollowUpChat ownerRepo={repo.full_name} openaiKey={openaiKey} />
+                  {analysisData.briefId ? (
+                    <FollowUpChat briefId={analysisData.briefId} openaiKey={openaiKey} />
+                  ) : (
+                    <div className="glass-strong rounded-2xl p-8 text-center text-gray-400">
+                      Chat will be available once the brief finishes saving.
+                    </div>
+                  )}
                 </motion.div>
               )}
             </AnimatePresence>

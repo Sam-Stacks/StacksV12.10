@@ -109,10 +109,11 @@ export const publicBriefs = pgTable("public_briefs", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
-// Follow-up chat messages tied to a brief
+// Follow-up chat messages tied to a specific brief INSTANCE (not just slug),
+// so re-analyzing a repo starts a fresh chat thread pinned to that report.
 export const briefChatMessages = pgTable("brief_chat_messages", {
   id: uuid("id").primaryKey().defaultRandom(),
-  briefSlug: text("brief_slug").notNull().references(() => publicBriefs.slug, { onDelete: "cascade" }),
+  briefId: uuid("brief_id").notNull().references(() => publicBriefs.id, { onDelete: "cascade" }),
   role: text("role").notNull(),
   content: text("content").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
@@ -184,6 +185,81 @@ export type PublicBrief = typeof publicBriefs.$inferSelect;
 
 export type InsertBriefChatMessage = z.infer<typeof insertBriefChatMessageSchema>;
 export type BriefChatMessage = typeof briefChatMessages.$inferSelect;
+
+// Shared agent / brief payload types so client and server agree on the shape.
+export type AgentTraceStepType = "thought" | "tool_call" | "tool_result" | "final";
+
+export interface AgentTraceStep {
+  type: AgentTraceStepType;
+  content: string;
+  tool?: string;
+  args?: Record<string, unknown>;
+  timestamp: number;
+}
+
+export interface AcquisitionBreakdown {
+  code_quality: number;
+  documentation: number;
+  ip_clarity: number;
+  maintainer_signal: number;
+  product_fit: number;
+}
+
+export interface AgentFindings {
+  executive_summary: string;
+  strengths: string[];
+  risks: string[];
+  acquisition_score: number;
+  acquisition_breakdown: AcquisitionBreakdown;
+  three_horizon_plan: {
+    h1_30_days: string[];
+    h2_90_days: string[];
+    h3_12_months: string[];
+  };
+  sources: string[];
+}
+
+export interface AcquisitionReadinessSummary {
+  score: number;
+  breakdown: AcquisitionBreakdown | null;
+  license: string | null;
+  lastPushed: string | null;
+  stars: number;
+  forks: number;
+}
+
+export interface BriefRepoMeta {
+  fullName: string;
+  description: string;
+  stars: number;
+  forks: number;
+  language: string | null;
+  license: string | null;
+  htmlUrl: string;
+}
+
+export interface BriefSummary {
+  overallScore: number;
+  criticalIssues: string[];
+  recommendedActions: string[];
+}
+
+export interface BriefPayload {
+  // Original analysis fields (kept loose because the legacy analyzer mints many)
+  summary: BriefSummary;
+  agent: AgentFindings | null;
+  acquisitionScore: number;
+  acquisitionReadiness: AcquisitionReadinessSummary;
+  repoMeta: BriefRepoMeta;
+  [key: string]: unknown;
+}
+
+export interface AnalyzeResponse extends BriefPayload {
+  slug: string;
+  briefId: string;
+  shareUrl: string;
+  agentTrace: AgentTraceStep[];
+}
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;

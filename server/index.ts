@@ -1,6 +1,7 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import { briefHtmlMiddleware } from "./briefHtml";
 
 const app = express();
 app.use(express.json());
@@ -46,6 +47,11 @@ app.use((req, res, next) => {
     res.status(status).json({ message });
     throw err;
   });
+
+  // Server-side enrichment of the brief HTML for crawlers and link unfurlers.
+  // MUST be installed BEFORE vite/static so we can intercept index.html responses
+  // for /r/:owner/:repo and inject per-brief <title>/og:* + a <noscript> body.
+  app.use(briefHtmlMiddleware());
 
   // importantly only setup vite in development and after
   // setting up all the other routes so the catch-all route

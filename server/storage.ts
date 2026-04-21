@@ -61,9 +61,10 @@ export interface IStorage {
 
   // Public brief & chat methods
   getPublicBriefBySlug(slug: string): Promise<PublicBrief | undefined>;
+  getPublicBriefById(id: string): Promise<PublicBrief | undefined>;
   createPublicBrief(brief: InsertPublicBrief): Promise<PublicBrief>;
   upsertPublicBrief(brief: InsertPublicBrief): Promise<PublicBrief>;
-  getChatMessages(briefSlug: string): Promise<BriefChatMessage[]>;
+  getChatMessages(briefId: string): Promise<BriefChatMessage[]>;
   appendChatMessage(message: InsertBriefChatMessage): Promise<BriefChatMessage>;
 }
 
@@ -191,7 +192,16 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getPublicBriefBySlug(slug: string): Promise<PublicBrief | undefined> {
-    const result = await db.select().from(publicBriefs).where(eq(publicBriefs.slug, slug)).limit(1);
+    // Return the most recent brief for this slug (each analyze creates a new row).
+    const result = await db.select().from(publicBriefs)
+      .where(eq(publicBriefs.slug, slug))
+      .orderBy(desc(publicBriefs.createdAt))
+      .limit(1);
+    return result[0];
+  }
+
+  async getPublicBriefById(id: string): Promise<PublicBrief | undefined> {
+    const result = await db.select().from(publicBriefs).where(eq(publicBriefs.id, id)).limit(1);
     return result[0];
   }
 
@@ -201,27 +211,14 @@ export class DatabaseStorage implements IStorage {
   }
 
   async upsertPublicBrief(brief: InsertPublicBrief): Promise<PublicBrief> {
-    const existing = await this.getPublicBriefBySlug(brief.slug);
-    if (existing) {
-      const result = await db.update(publicBriefs)
-        .set({
-          repoFullName: brief.repoFullName,
-          repoDescription: brief.repoDescription,
-          overallScore: brief.overallScore,
-          acquisitionScore: brief.acquisitionScore,
-          brief: brief.brief,
-          agentTrace: brief.agentTrace,
-        })
-        .where(eq(publicBriefs.slug, brief.slug))
-        .returning();
-      return result[0];
-    }
+    // Each analyze creates a fresh brief row so chat (keyed by brief id) is
+    // pinned to that specific report instance.
     return this.createPublicBrief(brief);
   }
 
-  async getChatMessages(briefSlug: string): Promise<BriefChatMessage[]> {
+  async getChatMessages(briefId: string): Promise<BriefChatMessage[]> {
     return await db.select().from(briefChatMessages)
-      .where(eq(briefChatMessages.briefSlug, briefSlug))
+      .where(eq(briefChatMessages.briefId, briefId))
       .orderBy(asc(briefChatMessages.createdAt));
   }
 
@@ -459,10 +456,15 @@ export class MemStorage implements IStorage {
 
   // Public brief & chat (in-memory stubs)
   private publicBriefsMap: Map<string, PublicBrief> = new Map();
+  private publicBriefsById: Map<string, PublicBrief> = new Map();
   private chatMessagesList: BriefChatMessage[] = [];
 
   async getPublicBriefBySlug(slug: string): Promise<PublicBrief | undefined> {
     return this.publicBriefsMap.get(slug);
+  }
+
+  async getPublicBriefById(id: string): Promise<PublicBrief | undefined> {
+    return this.publicBriefsById.get(id);
   }
 
   async createPublicBrief(brief: InsertPublicBrief): Promise<PublicBrief> {
@@ -478,6 +480,7 @@ export class MemStorage implements IStorage {
       createdAt: new Date(),
     };
     this.publicBriefsMap.set(brief.slug, item);
+    this.publicBriefsById.set(item.id, item);
     return item;
   }
 
@@ -485,14 +488,14 @@ export class MemStorage implements IStorage {
     return this.createPublicBrief(brief);
   }
 
-  async getChatMessages(briefSlug: string): Promise<BriefChatMessage[]> {
-    return this.chatMessagesList.filter(m => m.briefSlug === briefSlug);
+  async getChatMessages(briefId: string): Promise<BriefChatMessage[]> {
+    return this.chatMessagesList.filter(m => m.briefId === briefId);
   }
 
   async appendChatMessage(message: InsertBriefChatMessage): Promise<BriefChatMessage> {
     const item: BriefChatMessage = {
       id: crypto.randomUUID(),
-      briefSlug: message.briefSlug,
+      briefId: message.briefId,
       role: message.role,
       content: message.content,
       createdAt: new Date(),

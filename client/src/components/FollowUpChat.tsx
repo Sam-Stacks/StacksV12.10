@@ -9,25 +9,28 @@ interface ChatMessage {
 }
 
 interface Props {
-  ownerRepo: string; // "owner/repo"
+  // Chat is keyed by the specific brief INSTANCE so re-running an analysis
+  // starts a fresh thread pinned to that report.
+  briefId: string;
   openaiKey?: string;
 }
 
-const FollowUpChat: React.FC<Props> = ({ ownerRepo, openaiKey }) => {
+const FollowUpChat: React.FC<Props> = ({ briefId, openaiKey }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const apiBase = `/api/briefs/${ownerRepo}/chat`;
+  const apiBase = `/api/briefs/by-id/${briefId}/chat`;
 
   useEffect(() => {
+    if (!briefId) return;
     fetch(apiBase)
       .then((r) => r.json())
       .then((data) => setMessages(data.messages || []))
       .catch(() => {});
-  }, [apiBase]);
+  }, [apiBase, briefId]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });

@@ -12,6 +12,7 @@ import { githubService } from "./services/github";
 import { codeAnalysisService } from "./services/codeAnalysis";
 import { openAIService } from "./services/openai";
 import { runRepoInvestigationAgent, runFollowUpChat } from "./services/agentLoop";
+import type { AgentTraceStep, AgentFindings, BriefPayload, AcquisitionBreakdown } from "@shared/schema";
 import OpenAI from "openai";
 
 function makeBriefSlug(repoFullName: string): string {
@@ -36,7 +37,28 @@ function checkChatRateLimit(ip: string): boolean {
   return true;
 }
 
-function computeAcquisitionScore(repoData: any, codeMetrics: any, agentBreakdown?: any): number {
+interface RepoDataLike {
+  description?: string | null;
+  pushed_at?: string;
+  stargazers_count?: number;
+  forks_count?: number;
+  language?: string | null;
+  html_url?: string;
+  license?: { spdx_id?: string; name?: string } | null;
+}
+
+interface CodeMetricsLike {
+  totalLines?: number;
+  maintainabilityScore?: number;
+  codeSmells?: unknown[];
+  securityIssues?: unknown[];
+}
+
+function computeAcquisitionScore(
+  repoData: RepoDataLike | undefined,
+  codeMetrics: CodeMetricsLike | undefined,
+  agentBreakdown?: AcquisitionBreakdown | null,
+): number {
   if (agentBreakdown) {
     const vals = Object.values(agentBreakdown).filter((v): v is number => typeof v === "number");
     if (vals.length > 0) return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
@@ -48,6 +70,58 @@ function computeAcquisitionScore(repoData: any, codeMetrics: any, agentBreakdown
     : 40;
   const quality = codeMetrics?.maintainabilityScore || 50;
   return Math.round((license + docs + recency + quality) / 4);
+}
+
+interface AnalysisResultLike {
+  summary?: {
+    overallScore?: number;
+    criticalIssues?: unknown[];
+    recommendedActions?: unknown[];
+  };
+  [key: string]: unknown;
+}
+
+function buildBriefPayload(args: {
+  analysisResult: AnalysisResultLike;
+  agentFindings: AgentFindings | null;
+  acquisitionScore: number;
+  repoFullName: string;
+  repoData?: RepoDataLike;
+}): BriefPayload {
+  const { analysisResult, agentFindings, acquisitionScore, repoFullName, repoData } = args;
+  const criticalIssues = (analysisResult.summary?.criticalIssues ?? []).filter(
+    (v): v is string => typeof v === "string",
+  );
+  const recommendedActions = (analysisResult.summary?.recommendedActions ?? []).filter(
+    (v): v is string => typeof v === "string",
+  );
+  return {
+    ...analysisResult,
+    summary: {
+      overallScore: analysisResult.summary?.overallScore ?? 0,
+      criticalIssues,
+      recommendedActions,
+    },
+    agent: agentFindings,
+    acquisitionScore,
+    acquisitionReadiness: {
+      score: acquisitionScore,
+      breakdown: agentFindings?.acquisition_breakdown ?? null,
+      license: repoData?.license?.spdx_id || repoData?.license?.name || null,
+      lastPushed: repoData?.pushed_at || null,
+      stars: repoData?.stargazers_count || 0,
+      forks: repoData?.forks_count || 0,
+    },
+    repoMeta: {
+      fullName: repoFullName,
+      description: repoData?.description || "",
+      stars: repoData?.stargazers_count || 0,
+      forks: repoData?.forks_count || 0,
+      language: repoData?.language || null,
+      license: repoData?.license?.spdx_id || repoData?.license?.name || null,
+      htmlUrl: repoData?.html_url || `https://github.com/${repoFullName}`,
+    },
+  };
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -568,7 +642,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Run the agent investigation loop if an OpenAI key is available
       const aiKey = openaiKey || process.env.OPENAI_API_KEY;
-      let agentResult: { trace: any[]; findings: any | null; filesRead: string[] } = {
+      let agentResult: { trace: AgentTraceStep[]; findings: AgentFindings | null; filesRead: string[] } = {
         trace: [],
         findings: null,
         filesRead: [],
@@ -582,8 +656,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             repoFullName,
             repoDescription: repoData?.description || "",
             files: files
-              .filter((f: any) => f.type === "file")
-              .map((f: any) => ({ path: f.path, content: f.content, size: f.size })),
+              .filter((f: { type?: string }) => f.type === "file")
+              .map((f: { path: string; content: string; size?: number }) => ({ path: f.path, content: f.content, size: f.size })),
           });
           console.log(`[Agent] Completed: ${agentResult.trace.length} steps, ${agentResult.filesRead.length} files read`);
         } catch (e) {
@@ -599,33 +673,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
         agentResult.findings?.acquisition_breakdown,
       );
 
-      // Persist as a public brief
       const slug = makeBriefSlug(repoFullName);
-      const briefPayload = {
-        ...analysisResult,
-        agent: agentResult.findings,
+      const briefPayload = buildBriefPayload({
+        analysisResult,
+        agentFindings: agentResult.findings,
         acquisitionScore,
-        acquisitionReadiness: {
-          score: acquisitionScore,
-          breakdown: agentResult.findings?.acquisition_breakdown || null,
-          license: repoData?.license?.spdx_id || repoData?.license?.name || null,
-          lastPushed: repoData?.pushed_at || null,
-          stars: repoData?.stargazers_count || 0,
-          forks: repoData?.forks_count || 0,
-        },
-        repoMeta: {
-          fullName: repoFullName,
-          description: repoData?.description || "",
-          stars: repoData?.stargazers_count || 0,
-          forks: repoData?.forks_count || 0,
-          language: repoData?.language || null,
-          license: repoData?.license?.spdx_id || repoData?.license?.name || null,
-          htmlUrl: repoData?.html_url || `https://github.com/${repoFullName}`,
-        },
-      };
+        repoFullName,
+        repoData,
+      });
 
+      let savedBrief: { id: string } | null = null;
       try {
-        await storage.upsertPublicBrief({
+        savedBrief = await storage.upsertPublicBrief({
           slug,
           repoFullName,
           repoDescription: repoData?.description || null,
@@ -641,6 +700,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({
         ...briefPayload,
         slug,
+        briefId: savedBrief?.id ?? null,
         shareUrl: `/r/${repoFullName}`,
         agentTrace: agentResult.trace,
       });
@@ -708,6 +768,127 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
   });
 
+  // STREAMING analyze endpoint — emits SSE events as the agent thinks.
+  // Each event is a JSON-serialized AgentTraceStep, plus a final "done" event
+  // carrying the full brief payload + slug + briefId.
+  app.post("/api/analyze/stream", async (req, res) => {
+    const { repoFullName, repoData, githubToken, openaiKey } = req.body as {
+      repoFullName: string;
+      repoData?: RepoDataLike;
+      githubToken?: string;
+      openaiKey?: string;
+    };
+
+    if (!repoFullName) {
+      return res.status(400).json({ message: "Repository full name is required" });
+    }
+
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+    const send = (event: string, data: unknown) => {
+      res.write(`event: ${event}\n`);
+      res.write(`data: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      send("status", { phase: "fetching_files" });
+
+      const files = await githubService.fetchRepositoryFiles(repoFullName, githubToken);
+      send("status", { phase: "files_loaded", count: files.length });
+
+      send("status", { phase: "analyzing_code" });
+      const codeMetrics = await codeAnalysisService.analyzeRepository(files);
+      send("status", { phase: "code_analyzed" });
+
+      const aiKey = openaiKey || process.env.OPENAI_API_KEY;
+      let agentResult: { trace: AgentTraceStep[]; findings: AgentFindings | null; filesRead: string[] } = {
+        trace: [],
+        findings: null,
+        filesRead: [],
+      };
+
+      if (aiKey) {
+        const openai = new OpenAI({ apiKey: aiKey });
+        send("status", { phase: "agent_started" });
+        agentResult = await runRepoInvestigationAgent({
+          openai,
+          repoFullName,
+          repoDescription: repoData?.description || "",
+          files: files
+            .filter((f: { type?: string }) => f.type === "file")
+            .map((f: { path: string; content: string; size?: number }) => ({ path: f.path, content: f.content, size: f.size })),
+          // Live-stream each step as it's produced
+          onStep: (step) => send("trace", step),
+        });
+      } else {
+        send("status", { phase: "agent_skipped_no_key" });
+      }
+
+      const acquisitionScore = computeAcquisitionScore(
+        repoData,
+        codeMetrics,
+        agentResult.findings?.acquisition_breakdown ?? null,
+      );
+      const slug = makeBriefSlug(repoFullName);
+
+      // Build a lightweight analysis result envelope (the legacy /api/analyze
+      // endpoint produces a much richer one; the streaming endpoint focuses on
+      // the agent-driven brief).
+      const analysisResult: AnalysisResultLike = {
+        repository: { name: repoFullName },
+        codeMetrics,
+        summary: {
+          overallScore: codeMetrics.maintainabilityScore || 0,
+          criticalIssues: (codeMetrics.securityIssues || []).slice(0, 5).map((i) => {
+            const issue = i as { description?: string; message?: string };
+            return issue.description || issue.message || "Issue";
+          }),
+          recommendedActions: ["Review agent risks", "Address top security issues", "Improve documentation"],
+        },
+      };
+
+      const briefPayload = buildBriefPayload({
+        analysisResult,
+        agentFindings: agentResult.findings,
+        acquisitionScore,
+        repoFullName,
+        repoData,
+      });
+
+      let savedBrief: { id: string } | null = null;
+      try {
+        savedBrief = await storage.upsertPublicBrief({
+          slug,
+          repoFullName,
+          repoDescription: repoData?.description || null,
+          overallScore: codeMetrics.maintainabilityScore,
+          acquisitionScore,
+          brief: briefPayload,
+          agentTrace: agentResult.trace,
+        });
+      } catch (e) {
+        console.error("[Brief] Failed to persist:", e);
+      }
+
+      send("done", {
+        ...briefPayload,
+        slug,
+        briefId: savedBrief?.id ?? null,
+        shareUrl: `/r/${repoFullName}`,
+        agentTrace: agentResult.trace,
+      });
+      res.end();
+    } catch (error) {
+      console.error("[Analyze stream] failed:", error);
+      send("error", { message: error instanceof Error ? error.message : "Unknown error" });
+      res.end();
+    }
+  });
+
   // Public brief by slug (owner-repo or owner/repo via two params)
   app.get("/api/briefs/:owner/:repo", async (req, res) => {
     try {
@@ -724,24 +905,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get chat history for a brief
-  app.get("/api/briefs/:owner/:repo/chat", async (req, res) => {
+  // Get chat history for a specific brief INSTANCE (by briefId).
+  app.get("/api/briefs/by-id/:briefId/chat", async (req, res) => {
     try {
-      const { owner, repo } = req.params;
-      const slug = makeBriefSlug(`${owner}/${repo}`);
-      const messages = await storage.getChatMessages(slug);
-      res.json({ slug, messages });
+      const { briefId } = req.params;
+      const brief = await storage.getPublicBriefById(briefId);
+      if (!brief) return res.status(404).json({ message: "Brief not found." });
+      const messages = await storage.getChatMessages(briefId);
+      res.json({ briefId, messages });
     } catch (error) {
       console.error("Error fetching chat:", error);
       res.status(500).json({ message: "Failed to fetch chat" });
     }
   });
 
-  // Post a follow-up chat message
-  app.post("/api/briefs/:owner/:repo/chat", async (req, res) => {
+  // Post a follow-up chat message to a specific brief INSTANCE.
+  app.post("/api/briefs/by-id/:briefId/chat", async (req, res) => {
     try {
-      const { owner, repo } = req.params;
-      const { message, openaiKey } = req.body;
+      const { briefId } = req.params;
+      const { message, openaiKey } = req.body as { message?: string; openaiKey?: string };
 
       if (!message || typeof message !== "string" || !message.trim()) {
         return res.status(400).json({ message: "Message is required" });
@@ -755,22 +937,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(429).json({ message: "Rate limit exceeded. Try again in a minute." });
       }
 
-      const slug = makeBriefSlug(`${owner}/${repo}`);
-      const brief = await storage.getPublicBriefBySlug(slug);
-      if (!brief) {
-        return res.status(404).json({ message: "No brief exists for this repo yet." });
-      }
+      const brief = await storage.getPublicBriefById(briefId);
+      if (!brief) return res.status(404).json({ message: "Brief not found." });
 
       const aiKey = openaiKey || process.env.OPENAI_API_KEY;
-      if (!aiKey) {
-        return res.status(400).json({ message: "OpenAI key required for chat." });
-      }
+      if (!aiKey) return res.status(400).json({ message: "OpenAI key required for chat." });
 
-      // Persist user message
-      await storage.appendChatMessage({ briefSlug: slug, role: "user", content: message });
+      await storage.appendChatMessage({ briefId, role: "user", content: message });
 
-      // Build history (already includes the new user message)
-      const history = (await storage.getChatMessages(slug)).map((m) => ({
+      const history = (await storage.getChatMessages(briefId)).map((m) => ({
         role: m.role as "user" | "assistant",
         content: m.content,
       }));
@@ -779,7 +954,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const reply = await runFollowUpChat({ openai, brief: brief.brief, history });
 
       const stored = await storage.appendChatMessage({
-        briefSlug: slug,
+        briefId,
         role: "assistant",
         content: reply,
       });

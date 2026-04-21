@@ -1,4 +1,7 @@
 import OpenAI from "openai";
+import type { AgentTraceStep, AgentFindings } from "@shared/schema";
+
+export type { AgentTraceStep, AgentFindings };
 
 export const AGENT_SYSTEM_PROMPT = `You are STACKS, an AI agent that investigates a GitHub repository like a senior engineer doing acquisition due diligence.
 
@@ -100,17 +103,9 @@ export interface RepoFile {
   size?: number;
 }
 
-export interface AgentTraceStep {
-  type: "thought" | "tool_call" | "tool_result" | "final";
-  content: string;
-  tool?: string;
-  args?: any;
-  timestamp: number;
-}
-
 export interface AgentResult {
   trace: AgentTraceStep[];
-  findings: any | null;
+  findings: AgentFindings | null;
   filesRead: string[];
 }
 
@@ -122,12 +117,21 @@ export async function runRepoInvestigationAgent(params: {
   repoFullName: string;
   repoDescription: string;
   files: RepoFile[];
+  onStep?: (step: AgentTraceStep) => void;
 }): Promise<AgentResult> {
-  const { openai, repoFullName, repoDescription, files } = params;
+  const { openai, repoFullName, repoDescription, files, onStep } = params;
 
   const trace: AgentTraceStep[] = [];
+  const pushStep = (step: AgentTraceStep) => {
+    trace.push(step);
+    try {
+      onStep?.(step);
+    } catch {
+      // never let a streaming subscriber crash the loop
+    }
+  };
   const filesRead = new Set<string>();
-  let findings: any | null = null;
+  let findings: AgentFindings | null = null;
 
   const fileManifest = files.map((f) => ({
     path: f.path,
@@ -143,7 +147,7 @@ export async function runRepoInvestigationAgent(params: {
     },
   ];
 
-  trace.push({
+  pushStep({
     type: "thought",
     content: `Starting investigation of ${repoFullName} (${files.length} files indexed).`,
     timestamp: Date.now(),
@@ -164,7 +168,7 @@ export async function runRepoInvestigationAgent(params: {
     messages.push(message);
 
     if (message.content) {
-      trace.push({
+      pushStep({
         type: "thought",
         content: message.content,
         timestamp: Date.now(),
@@ -183,16 +187,16 @@ export async function runRepoInvestigationAgent(params: {
     let didFinalize = false;
     for (const call of message.tool_calls) {
       const name = call.function.name;
-      let args: any = {};
+      let args: Record<string, unknown> = {};
       try {
         args = call.function.arguments ? JSON.parse(call.function.arguments) : {};
       } catch {
         args = {};
       }
 
-      trace.push({
+      pushStep({
         type: "tool_call",
-        content: `Calling ${name}${name === "read_file" ? `("${args.path}")` : "()"}`,
+        content: `Calling ${name}${name === "read_file" ? `("${(args as { path?: string }).path}")` : "()"}`,
         tool: name,
         args,
         timestamp: Date.now(),
@@ -202,13 +206,14 @@ export async function runRepoInvestigationAgent(params: {
       if (name === "list_files") {
         result = JSON.stringify(fileManifest.slice(0, 80));
       } else if (name === "read_file") {
-        const file = files.find((f) => f.path === args.path);
+        const requestedPath = (args as { path?: string }).path;
+        const file = files.find((f) => f.path === requestedPath);
         if (!file) {
           result = `ERROR: file not found. Use list_files to see exact paths.`;
         } else {
           filesRead.add(file.path);
           result = file.content.slice(0, FILE_READ_CAP);
-          trace.push({
+          pushStep({
             type: "tool_result",
             content: `Read ${file.path} (${result.length} chars).`,
             tool: name,
@@ -216,11 +221,11 @@ export async function runRepoInvestigationAgent(params: {
           });
         }
       } else if (name === "finalize") {
-        findings = args;
+        findings = args as unknown as AgentFindings;
         didFinalize = true;
-        trace.push({
+        pushStep({
           type: "final",
-          content: args.executive_summary || "Investigation complete.",
+          content: findings.executive_summary || "Investigation complete.",
           tool: name,
           args,
           timestamp: Date.now(),
@@ -242,7 +247,7 @@ export async function runRepoInvestigationAgent(params: {
 
   if (!findings) {
     // Force a final synthesis if the agent ran out of iterations
-    trace.push({
+    pushStep({
       type: "thought",
       content: "Iteration cap reached — forcing synthesis.",
       timestamp: Date.now(),
@@ -262,14 +267,16 @@ export async function runRepoInvestigationAgent(params: {
     const tc = forced.choices[0].message.tool_calls?.[0];
     if (tc) {
       try {
-        findings = JSON.parse(tc.function.arguments);
-        trace.push({
+        findings = JSON.parse(tc.function.arguments) as AgentFindings;
+        pushStep({
           type: "final",
           content: findings.executive_summary || "Forced synthesis complete.",
-          args: findings,
+          args: findings as unknown as Record<string, unknown>,
           timestamp: Date.now(),
         });
-      } catch {}
+      } catch {
+        // leave findings as null
+      }
     }
   }
 
@@ -285,7 +292,7 @@ If asked about specific code you did not read, say so honestly. Be concise and d
 
 export async function runFollowUpChat(params: {
   openai: OpenAI;
-  brief: any;
+  brief: unknown;
   history: { role: "user" | "assistant"; content: string }[];
 }): Promise<string> {
   const { openai, brief, history } = params;

@@ -5,11 +5,21 @@ import AcquisitionReadiness from '../components/AcquisitionReadiness';
 import AgentTrace from '../components/AgentTrace';
 import FollowUpChat from '../components/FollowUpChat';
 import { printBrief } from '../lib/printBrief';
+import type { BriefPayload, AgentTraceStep } from '@shared/schema';
+
+interface BriefApiResponse {
+  id: string;
+  slug: string;
+  brief: BriefPayload;
+  agentTrace: AgentTraceStep[];
+  repoDescription?: string | null;
+}
 
 const BriefPage: React.FC = () => {
   const [match, params] = useRoute('/r/:owner/:repo');
-  const [brief, setBrief] = useState<any | null>(null);
-  const [trace, setTrace] = useState<any[]>([]);
+  const [briefId, setBriefId] = useState<string | null>(null);
+  const [brief, setBrief] = useState<BriefPayload | null>(null);
+  const [trace, setTrace] = useState<AgentTraceStep[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,18 +33,20 @@ const BriefPage: React.FC = () => {
     fetch(`/api/briefs/${ownerRepo}`)
       .then(async (r) => {
         if (!r.ok) throw new Error((await r.json()).message || 'Brief not found');
-        return r.json();
+        return r.json() as Promise<BriefApiResponse>;
       })
       .then((data) => {
         setBrief(data.brief);
+        setBriefId(data.id);
         setTrace(Array.isArray(data.agentTrace) ? data.agentTrace : []);
-        // Update document title for SEO
+        // The server-side middleware already injected per-brief title/og tags;
+        // this is just a client-side belt-and-suspenders update.
         document.title = `${ownerRepo} — STACKS Acquisition Brief`;
-        const desc = data.brief?.agent?.executive_summary || data.brief?.repoDescription || '';
-        const meta = document.querySelector('meta[name="description"]');
-        if (meta && desc) meta.setAttribute('content', String(desc).slice(0, 200));
+        const desc = data.brief?.agent?.executive_summary || data.repoDescription || '';
+        const metaEl = document.querySelector('meta[name="description"]');
+        if (metaEl && desc) metaEl.setAttribute('content', String(desc).slice(0, 200));
       })
-      .catch((e) => setError(e.message))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load brief'))
       .finally(() => setLoading(false));
   }, [ownerRepo]);
 
@@ -73,7 +85,7 @@ const BriefPage: React.FC = () => {
     );
   }
 
-  const meta = brief.repoMeta || {};
+  const meta = brief.repoMeta;
 
   return (
     <div className="min-h-screen bg-black cyber-grid">
@@ -92,7 +104,7 @@ const BriefPage: React.FC = () => {
             <button
               onClick={() => printBrief({
                 repoFullName: brief.repoMeta?.fullName || ownerRepo || '',
-                repoDescription: brief.repoMeta?.description || brief.repoDescription || '',
+                repoDescription: brief.repoMeta?.description || '',
                 acquisitionScore: brief.acquisitionScore,
                 overallScore: brief.summary?.overallScore,
                 agent: brief.agent,
@@ -122,7 +134,7 @@ const BriefPage: React.FC = () => {
             {brief.repoMeta?.fullName || ownerRepo}
           </h1>
           <p className="text-gray-300 text-lg mb-4" data-testid="text-repo-description">
-            {meta.description || brief.repoDescription || 'AI-generated acquisition-readiness brief.'}
+            {meta?.description || 'AI-generated acquisition-readiness brief.'}
           </p>
           {brief.agent?.executive_summary && (
             <div className="glass p-4 rounded-xl">
@@ -141,7 +153,7 @@ const BriefPage: React.FC = () => {
 
         <AgentTrace trace={trace} />
 
-        {ownerRepo && <FollowUpChat ownerRepo={ownerRepo} />}
+        {briefId && <FollowUpChat briefId={briefId} />}
       </div>
     </div>
   );
