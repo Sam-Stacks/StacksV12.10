@@ -1,0 +1,61 @@
+
+
+You are evaluating this repository as a potential portfolio artifact for an AI-native builder who prototypes products using models as collaborators rather than writing traditional software systems.
+Do NOT evaluate this like a conventional engineering project.
+Instead, analyze whether this repo demonstrates strong instincts for model-centered product design, workflow invention, and cognitive interface construction.
+Respond using this structure:
+1. Core idea clarity
+What is the thinking workflow this project enables?
+Complete this sentence:
+“This project helps a user go from ___ to ___ by using AI to ___.”
+If this sentence is weak or unclear, explain why.
+2. Model role quality
+Is the model:
+* the core engine of the product
+* a workflow step
+* a UI assistant
+* decorative
+* unnecessary
+Explain whether the AI is essential or replaceable.
+3. Cognitive leverage score (1–10)
+Does this tool let users think better, decide faster, or explore ideas more deeply?
+Explain your score.
+4. Workflow originality score (1–10)
+Is the interaction pattern new, interesting, or compressed?
+Or is it a wrapper around a chat box?
+Explain.
+5. Interface intelligence score (1–10)
+Does the interface guide reasoning?
+Examples:
+multi-stage interpretation structured outputs tool use stateful sessions artifact generation decision framing agent loops
+Explain.
+6. Compression ratio
+Estimate:
+How much thinking work does this system replace for the user?
+Low / Medium / High
+Explain.
+7. Prototype velocity signal
+Does this repo demonstrate the ability to rapidly externalize ideas into working software?
+Look for:
+fast iteration patterns modular prompts experiment scaffolds tool orchestration idea-to-demo translation
+Explain.
+8. Portfolio artifact potential
+Would this make someone say:
+“This person knows how to build with models”
+or
+“This person built a chatbot wrapper”
+Explain why.
+9. Best repositioning angle
+If weak, suggest a stronger framing that improves its signal value.
+Example reframes:
+decision assistant analysis engine insight generator workflow compressor agent prototype thinking tool creative system research copilot
+Provide a one-line positioning statement.
+10. Salvageability score
+Rate:
+How easily this could become a strong public demo in:
+4 hours 1 weekend 2 weeks
+Explain each.
+11. Signal strength
+Rate final portfolio signal from 1–10.
+Then classify:
+Top-tier artifact Strong supporting artifact Interesting experiment Archive candidate
