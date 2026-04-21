@@ -221,6 +221,19 @@ export async function runRepoInvestigationAgent(params: {
             timestamp: Date.now(),
           });
         }
+      } else if (name === "finalize" && filesRead.length === 0) {
+        // Enforce: model MUST read at least one file before finalizing.
+        pushStep({
+          type: "tool_result",
+          content: "REJECTED: You must call read_file on at least one file before finalize. Pick the most informative file and read it now.",
+          timestamp: Date.now(),
+          toolCallId: toolCall.id,
+        });
+        messages.push({
+          role: "tool",
+          tool_call_id: toolCall.id,
+          content: "Error: finalize is not allowed yet — you have not read any files. Call read_file on at least one file first, then call finalize.",
+        });
       } else if (name === "finalize") {
         findings = args as unknown as AgentFindings;
         didFinalize = true;

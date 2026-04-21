@@ -86,10 +86,10 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
             
             <div>
               <p className="text-3xl text-white font-bold mb-4">
-                Watch an AI agent investigate any GitHub repo
+                A 1-page technical due-diligence brief on any GitHub repo, in under 60 seconds.
               </p>
               <p className="text-xl text-gray-300 max-w-2xl mx-auto font-medium">
-                STACKS reads the codebase like a senior engineer, then ships a shareable acquisition-readiness brief — complete with risks, a 3-horizon plan, and a live follow-up chat.
+                Built for engineering managers, CTOs, and acquirers. Watch an AI agent read the codebase like a senior engineer, then ship a shareable acquisition-readiness brief — risks, a 3-horizon plan, and a live follow-up chat.
               </p>
             </div>
           </motion.div>
