@@ -28,8 +28,12 @@ import {
 import { GitHubRepo, GitHubUser } from '../types/github';
 import { githubService } from '../services/github';
 import AIRecommendations from './AIRecommendations';
-import DeepAIAnalysis from './DeepAIAnalysis/CodeAnalysisTab';
 import SecurityTab from './SecurityTab';
+import AcquisitionReadiness from './AcquisitionReadiness';
+import AgentTrace from './AgentTrace';
+import FollowUpChat from './FollowUpChat';
+import { printBrief } from '../lib/printBrief';
+import { Share2, Download, Copy, Check } from 'lucide-react';
 
 interface RepositoryAnalysisProps {
   repo: GitHubRepo;
@@ -148,10 +152,18 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
   onBack,
   onLogout
 }) => {
-  const [analysisData, setAnalysisData] = useState<AnalysisData | null>(null);
+  const [analysisData, setAnalysisData] = useState<(AnalysisData & {
+    slug?: string;
+    shareUrl?: string;
+    agent?: any;
+    agentTrace?: any[];
+    acquisitionReadiness?: any;
+    repoMeta?: any;
+  }) | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'quality' | 'security' | 'recommendations' | 'ai-insights'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'acquisition' | 'security' | 'recommendations' | 'agent' | 'chat'>('overview');
+  const [shareCopied, setShareCopied] = useState(false);
   const [githubToken, setGithubToken] = useState('');
   const [openaiKey, setOpenaiKey] = useState(import.meta.env.VITE_OPENAI_API_KEY || '');
   const [showSettings, setShowSettings] = useState(false);
@@ -554,19 +566,69 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
         {/* Analysis Results */}
         {analysisData && (
           <div className="space-y-8">
+            {/* Share + Export bar */}
+            {analysisData.slug && (
+              <div className="glass-strong rounded-2xl p-4 flex flex-col md:flex-row gap-3 items-start md:items-center justify-between" data-testid="share-bar">
+                <div className="flex-1">
+                  <div className="text-sm text-gray-400">Public shareable brief</div>
+                  <div className="text-white font-mono text-sm" data-testid="text-share-url">
+                    {window.location.origin}/r/{repo.full_name}
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => {
+                      navigator.clipboard.writeText(`${window.location.origin}/r/${repo.full_name}`);
+                      setShareCopied(true);
+                      setTimeout(() => setShareCopied(false), 2000);
+                    }}
+                    className="px-4 py-2 glass rounded-lg text-sm text-gray-200 hover:text-white flex items-center gap-2"
+                    data-testid="button-copy-share"
+                  >
+                    {shareCopied ? <Check className="w-4 h-4 text-green-400" /> : <Copy className="w-4 h-4" />}
+                    {shareCopied ? 'Copied!' : 'Copy link'}
+                  </button>
+                  <a
+                    href={`/r/${repo.full_name}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 glass rounded-lg text-sm text-gray-200 hover:text-white flex items-center gap-2"
+                    data-testid="link-open-brief"
+                  >
+                    <Share2 className="w-4 h-4" /> Open
+                  </a>
+                  <button
+                    onClick={() => printBrief({
+                      repoFullName: repo.full_name,
+                      repoDescription: repo.description || '',
+                      acquisitionScore: (analysisData as any).acquisitionScore,
+                      overallScore: analysisData.summary?.overallScore,
+                      agent: analysisData.agent,
+                      acquisitionReadiness: analysisData.acquisitionReadiness,
+                    })}
+                    className="px-4 py-2 bg-gradient-to-r from-blue-500 to-purple-500 rounded-lg text-sm text-white font-bold flex items-center gap-2"
+                    data-testid="button-export-pdf"
+                  >
+                    <Download className="w-4 h-4" /> Export PDF
+                  </button>
+                </div>
+              </div>
+            )}
             {/* Navigation Tabs */}
             <div className="glass-strong p-2 rounded-2xl">
               <div className="flex gap-2">
                 {[
                   { id: 'overview', label: 'Overview', icon: BarChart3 },
-                  { id: 'quality', label: 'Code Quality', icon: Code },
+                  { id: 'acquisition', label: 'Acquisition Readiness', icon: Target },
+                  { id: 'agent', label: 'Agent Trace', icon: Brain },
                   { id: 'security', label: 'Security', icon: Shield },
                   { id: 'recommendations', label: 'AI Recommendations', icon: Lightbulb },
-                  { id: 'ai-insights', label: 'Deep AI Analysis', icon: Brain }
+                  { id: 'chat', label: 'Follow-up Chat', icon: Lightbulb }
                 ].map((tab) => (
                   <button
                     key={tab.id}
-                    onClick={() => setActiveTab(tab.id as 'overview' | 'quality' | 'security' | 'recommendations' | 'ai-insights')}
+                    onClick={() => setActiveTab(tab.id as any)}
+                    data-testid={`tab-${tab.id}`}
                     className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-sm transition-all duration-300 ${
                       activeTab === tab.id
                         ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
@@ -711,18 +773,39 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
                 </motion.div>
               )}
 
-              {activeTab === 'ai-insights' && (
+              {activeTab === 'acquisition' && (
                 <motion.div
-                  key="ai-insights"
+                  key="acquisition"
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -20 }}
                 >
-                  <DeepAIAnalysis 
-                    repository={repo}
-                    githubToken={githubToken || githubService.getToken()}
-                    openaiKey={openaiKey}
+                  <AcquisitionReadiness
+                    acquisitionReadiness={analysisData.acquisitionReadiness}
+                    agent={analysisData.agent}
                   />
+                </motion.div>
+              )}
+
+              {activeTab === 'agent' && (
+                <motion.div
+                  key="agent"
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -20 }}
+                >
+                  <AgentTrace trace={analysisData.agentTrace || []} />
+                </motion.div>
+              )}
+
+              {activeTab === 'chat' && (
+                <motion.div
+                  key="chat"
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -20 }}
+                >
+                  <FollowUpChat ownerRepo={repo.full_name} openaiKey={openaiKey} />
                 </motion.div>
               )}
             </AnimatePresence>

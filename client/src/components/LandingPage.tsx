@@ -86,10 +86,10 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
             
             <div>
               <p className="text-3xl text-white font-bold mb-4">
-                GitHub Profile Intelligence
+                Watch an AI agent investigate any GitHub repo
               </p>
               <p className="text-xl text-gray-300 max-w-2xl mx-auto font-medium">
-                Real AI-powered code analysis with actual ESLint, duplicate detection, and complexity analysis
+                STACKS reads the codebase like a senior engineer, then ships a shareable acquisition-readiness brief — complete with risks, a 3-horizon plan, and a live follow-up chat.
               </p>
             </div>
           </motion.div>
@@ -102,10 +102,10 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGitHubAuth }) => {
             transition={{ duration: 0.8, delay: 0.2 }}
           >
             {[
-              { icon: BarChart3, title: "Real Analysis", desc: "Actual ESLint, JSCPD & complexity tools", color: "from-blue-400 to-cyan-400" },
-              { icon: Sparkles, title: "AI Insights", desc: "GPT-4 powered recommendations", color: "from-purple-400 to-pink-400" },
-              { icon: Lock, title: "Private Access", desc: "Secure token integration", color: "from-pink-400 to-red-400" },
-              { icon: Rocket, title: "Production Ready", desc: "Enterprise-grade analysis", color: "from-indigo-400 to-blue-400" }
+              { icon: Sparkles, title: "Live agent loop", desc: "AI picks files, reads them, narrates its thinking", color: "from-purple-400 to-pink-400" },
+              { icon: BarChart3, title: "Acquisition score", desc: "Code, docs, IP clarity, recency, product fit", color: "from-blue-400 to-cyan-400" },
+              { icon: Rocket, title: "Shareable brief", desc: "Public URL + one-click PDF export", color: "from-indigo-400 to-blue-400" },
+              { icon: Lock, title: "Follow-up chat", desc: "Ask questions, get answers grounded in the brief", color: "from-pink-400 to-red-400" }
             ].map((feature, index) => (
               <motion.div
                 key={index}

@@ -96,6 +96,28 @@ export const analysisProgress = pgTable("analysis_progress", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Public shareable AI briefs (no auth required to read)
+export const publicBriefs = pgTable("public_briefs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  repoFullName: text("repo_full_name").notNull(),
+  repoDescription: text("repo_description"),
+  overallScore: integer("overall_score"),
+  acquisitionScore: integer("acquisition_score"),
+  brief: jsonb("brief").notNull(),
+  agentTrace: jsonb("agent_trace").default([]),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Follow-up chat messages tied to a brief
+export const briefChatMessages = pgTable("brief_chat_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  briefSlug: text("brief_slug").notNull().references(() => publicBriefs.slug, { onDelete: "cascade" }),
+  role: text("role").notNull(),
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Legacy users table (keeping for compatibility if needed)
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -129,6 +151,16 @@ export const insertAnalysisProgressSchema = createInsertSchema(analysisProgress)
   updatedAt: true,
 });
 
+export const insertPublicBriefSchema = createInsertSchema(publicBriefs).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertBriefChatMessageSchema = createInsertSchema(briefChatMessages).omit({
+  id: true,
+  createdAt: true,
+});
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
@@ -146,6 +178,12 @@ export type AnalysisResult = typeof analysisResults.$inferSelect;
 
 export type InsertAnalysisProgress = z.infer<typeof insertAnalysisProgressSchema>;
 export type AnalysisProgress = typeof analysisProgress.$inferSelect;
+
+export type InsertPublicBrief = z.infer<typeof insertPublicBriefSchema>;
+export type PublicBrief = typeof publicBriefs.$inferSelect;
+
+export type InsertBriefChatMessage = z.infer<typeof insertBriefChatMessageSchema>;
+export type BriefChatMessage = typeof briefChatMessages.$inferSelect;
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;

@@ -11,6 +11,44 @@ import { z } from "zod";
 import { githubService } from "./services/github";
 import { codeAnalysisService } from "./services/codeAnalysis";
 import { openAIService } from "./services/openai";
+import { runRepoInvestigationAgent, runFollowUpChat } from "./services/agentLoop";
+import OpenAI from "openai";
+
+function makeBriefSlug(repoFullName: string): string {
+  // owner/repo -> owner-repo (slug-safe)
+  return repoFullName.toLowerCase().replace(/[^a-z0-9/-]/g, "").replace(/\//g, "-");
+}
+
+// Simple in-memory rate limiter for the public chat endpoint to prevent
+// anonymous abuse of the server's OpenAI key budget.
+const chatRateLimits = new Map<string, { count: number; resetAt: number }>();
+const CHAT_WINDOW_MS = 60 * 1000;
+const CHAT_MAX_PER_WINDOW = 10;
+function checkChatRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const bucket = chatRateLimits.get(ip);
+  if (!bucket || now > bucket.resetAt) {
+    chatRateLimits.set(ip, { count: 1, resetAt: now + CHAT_WINDOW_MS });
+    return true;
+  }
+  if (bucket.count >= CHAT_MAX_PER_WINDOW) return false;
+  bucket.count++;
+  return true;
+}
+
+function computeAcquisitionScore(repoData: any, codeMetrics: any, agentBreakdown?: any): number {
+  if (agentBreakdown) {
+    const vals = Object.values(agentBreakdown).filter((v): v is number => typeof v === "number");
+    if (vals.length > 0) return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+  }
+  const license = repoData?.license ? 80 : 30;
+  const docs = (codeMetrics?.totalLines || 0) > 0 ? 60 : 30;
+  const recency = repoData?.pushed_at
+    ? Math.max(0, 100 - Math.floor((Date.now() - new Date(repoData.pushed_at).getTime()) / (1000 * 60 * 60 * 24 * 30)) * 5)
+    : 40;
+  const quality = codeMetrics?.maintainabilityScore || 50;
+  return Math.round((license + docs + recency + quality) / 4);
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // GitHub user profile routes
@@ -280,7 +318,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // GitHub Repository Analysis endpoint
   app.post("/api/analyze", async (req, res) => {
     try {
-      const { repoFullName, _repoData, githubToken, _openaiKey, _useCache } = req.body;
+      const { repoFullName, repoData, githubToken, openaiKey, _useCache } = req.body;
       
       if (!repoFullName) {
         return res.status(400).json({ message: "Repository full name is required" });
@@ -528,7 +566,84 @@ export async function registerRoutes(app: Express): Promise<Server> {
         generatedAt: new Date().toISOString()
       };
 
-      res.json(analysisResult);
+      // Run the agent investigation loop if an OpenAI key is available
+      const aiKey = openaiKey || process.env.OPENAI_API_KEY;
+      let agentResult: { trace: any[]; findings: any | null; filesRead: string[] } = {
+        trace: [],
+        findings: null,
+        filesRead: [],
+      };
+
+      if (aiKey) {
+        try {
+          const openai = new OpenAI({ apiKey: aiKey });
+          agentResult = await runRepoInvestigationAgent({
+            openai,
+            repoFullName,
+            repoDescription: repoData?.description || "",
+            files: files
+              .filter((f: any) => f.type === "file")
+              .map((f: any) => ({ path: f.path, content: f.content, size: f.size })),
+          });
+          console.log(`[Agent] Completed: ${agentResult.trace.length} steps, ${agentResult.filesRead.length} files read`);
+        } catch (e) {
+          console.error("[Agent] Investigation failed:", e);
+        }
+      } else {
+        console.log("[Agent] Skipped — no OpenAI key provided");
+      }
+
+      const acquisitionScore = computeAcquisitionScore(
+        repoData,
+        codeMetrics,
+        agentResult.findings?.acquisition_breakdown,
+      );
+
+      // Persist as a public brief
+      const slug = makeBriefSlug(repoFullName);
+      const briefPayload = {
+        ...analysisResult,
+        agent: agentResult.findings,
+        acquisitionScore,
+        acquisitionReadiness: {
+          score: acquisitionScore,
+          breakdown: agentResult.findings?.acquisition_breakdown || null,
+          license: repoData?.license?.spdx_id || repoData?.license?.name || null,
+          lastPushed: repoData?.pushed_at || null,
+          stars: repoData?.stargazers_count || 0,
+          forks: repoData?.forks_count || 0,
+        },
+        repoMeta: {
+          fullName: repoFullName,
+          description: repoData?.description || "",
+          stars: repoData?.stargazers_count || 0,
+          forks: repoData?.forks_count || 0,
+          language: repoData?.language || null,
+          license: repoData?.license?.spdx_id || repoData?.license?.name || null,
+          htmlUrl: repoData?.html_url || `https://github.com/${repoFullName}`,
+        },
+      };
+
+      try {
+        await storage.upsertPublicBrief({
+          slug,
+          repoFullName,
+          repoDescription: repoData?.description || null,
+          overallScore: codeMetrics.maintainabilityScore,
+          acquisitionScore,
+          brief: briefPayload,
+          agentTrace: agentResult.trace,
+        });
+      } catch (e) {
+        console.error("[Brief] Failed to persist:", e);
+      }
+
+      res.json({
+        ...briefPayload,
+        slug,
+        shareUrl: `/r/${repoFullName}`,
+        agentTrace: agentResult.trace,
+      });
     } catch (error) {
       console.error("Error in analysis:", error);
       res.status(500).json({ message: "Analysis failed", error: error instanceof Error ? error.message : "Unknown error" });
@@ -591,6 +706,89 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Health check endpoint
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
+  });
+
+  // Public brief by slug (owner-repo or owner/repo via two params)
+  app.get("/api/briefs/:owner/:repo", async (req, res) => {
+    try {
+      const { owner, repo } = req.params;
+      const slug = makeBriefSlug(`${owner}/${repo}`);
+      const brief = await storage.getPublicBriefBySlug(slug);
+      if (!brief) {
+        return res.status(404).json({ message: "Brief not found. Generate one first by analyzing this repo." });
+      }
+      res.json(brief);
+    } catch (error) {
+      console.error("Error fetching brief:", error);
+      res.status(500).json({ message: "Failed to fetch brief" });
+    }
+  });
+
+  // Get chat history for a brief
+  app.get("/api/briefs/:owner/:repo/chat", async (req, res) => {
+    try {
+      const { owner, repo } = req.params;
+      const slug = makeBriefSlug(`${owner}/${repo}`);
+      const messages = await storage.getChatMessages(slug);
+      res.json({ slug, messages });
+    } catch (error) {
+      console.error("Error fetching chat:", error);
+      res.status(500).json({ message: "Failed to fetch chat" });
+    }
+  });
+
+  // Post a follow-up chat message
+  app.post("/api/briefs/:owner/:repo/chat", async (req, res) => {
+    try {
+      const { owner, repo } = req.params;
+      const { message, openaiKey } = req.body;
+
+      if (!message || typeof message !== "string" || !message.trim()) {
+        return res.status(400).json({ message: "Message is required" });
+      }
+      if (message.length > 1000) {
+        return res.status(400).json({ message: "Message too long (max 1000 chars)" });
+      }
+
+      const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.ip || "unknown";
+      if (!checkChatRateLimit(ip)) {
+        return res.status(429).json({ message: "Rate limit exceeded. Try again in a minute." });
+      }
+
+      const slug = makeBriefSlug(`${owner}/${repo}`);
+      const brief = await storage.getPublicBriefBySlug(slug);
+      if (!brief) {
+        return res.status(404).json({ message: "No brief exists for this repo yet." });
+      }
+
+      const aiKey = openaiKey || process.env.OPENAI_API_KEY;
+      if (!aiKey) {
+        return res.status(400).json({ message: "OpenAI key required for chat." });
+      }
+
+      // Persist user message
+      await storage.appendChatMessage({ briefSlug: slug, role: "user", content: message });
+
+      // Build history (already includes the new user message)
+      const history = (await storage.getChatMessages(slug)).map((m) => ({
+        role: m.role as "user" | "assistant",
+        content: m.content,
+      }));
+
+      const openai = new OpenAI({ apiKey: aiKey });
+      const reply = await runFollowUpChat({ openai, brief: brief.brief, history });
+
+      const stored = await storage.appendChatMessage({
+        briefSlug: slug,
+        role: "assistant",
+        content: reply,
+      });
+
+      res.json({ message: stored });
+    } catch (error) {
+      console.error("Error in chat:", error);
+      res.status(500).json({ message: "Chat failed", error: error instanceof Error ? error.message : "Unknown" });
+    }
   });
 
   const httpServer = createServer(app);

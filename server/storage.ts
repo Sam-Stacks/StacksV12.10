@@ -4,6 +4,8 @@ import {
   repositories, 
   analysisResults, 
   analysisProgress,
+  publicBriefs,
+  briefChatMessages,
   type User, 
   type InsertUser, 
   type UserProfile, 
@@ -13,10 +15,14 @@ import {
   type AnalysisResult,
   type InsertAnalysisResult,
   type AnalysisProgress,
-  type InsertAnalysisProgress
+  type InsertAnalysisProgress,
+  type PublicBrief,
+  type InsertPublicBrief,
+  type BriefChatMessage,
+  type InsertBriefChatMessage
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, asc } from "drizzle-orm";
 
 // Enhanced interface with GitHub-specific CRUD methods
 export interface IStorage {
@@ -52,6 +58,13 @@ export interface IStorage {
   getAnalysisProgressByAnalysisId(analysisId: string): Promise<AnalysisProgress | undefined>;
   createAnalysisProgress(progress: InsertAnalysisProgress): Promise<AnalysisProgress>;
   updateAnalysisProgress(id: string, progress: Partial<InsertAnalysisProgress>): Promise<AnalysisProgress>;
+
+  // Public brief & chat methods
+  getPublicBriefBySlug(slug: string): Promise<PublicBrief | undefined>;
+  createPublicBrief(brief: InsertPublicBrief): Promise<PublicBrief>;
+  upsertPublicBrief(brief: InsertPublicBrief): Promise<PublicBrief>;
+  getChatMessages(briefSlug: string): Promise<BriefChatMessage[]>;
+  appendChatMessage(message: InsertBriefChatMessage): Promise<BriefChatMessage>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -174,6 +187,46 @@ export class DatabaseStorage implements IStorage {
 
   async updateAnalysisProgress(id: string, progress: Partial<InsertAnalysisProgress>): Promise<AnalysisProgress> {
     const result = await db.update(analysisProgress).set(progress).where(eq(analysisProgress.id, id)).returning();
+    return result[0];
+  }
+
+  async getPublicBriefBySlug(slug: string): Promise<PublicBrief | undefined> {
+    const result = await db.select().from(publicBriefs).where(eq(publicBriefs.slug, slug)).limit(1);
+    return result[0];
+  }
+
+  async createPublicBrief(brief: InsertPublicBrief): Promise<PublicBrief> {
+    const result = await db.insert(publicBriefs).values(brief).returning();
+    return result[0];
+  }
+
+  async upsertPublicBrief(brief: InsertPublicBrief): Promise<PublicBrief> {
+    const existing = await this.getPublicBriefBySlug(brief.slug);
+    if (existing) {
+      const result = await db.update(publicBriefs)
+        .set({
+          repoFullName: brief.repoFullName,
+          repoDescription: brief.repoDescription,
+          overallScore: brief.overallScore,
+          acquisitionScore: brief.acquisitionScore,
+          brief: brief.brief,
+          agentTrace: brief.agentTrace,
+        })
+        .where(eq(publicBriefs.slug, brief.slug))
+        .returning();
+      return result[0];
+    }
+    return this.createPublicBrief(brief);
+  }
+
+  async getChatMessages(briefSlug: string): Promise<BriefChatMessage[]> {
+    return await db.select().from(briefChatMessages)
+      .where(eq(briefChatMessages.briefSlug, briefSlug))
+      .orderBy(asc(briefChatMessages.createdAt));
+  }
+
+  async appendChatMessage(message: InsertBriefChatMessage): Promise<BriefChatMessage> {
+    const result = await db.insert(briefChatMessages).values(message).returning();
     return result[0];
   }
 }
@@ -402,6 +455,50 @@ export class MemStorage implements IStorage {
     const updated = { ...existing, ...progress, updatedAt: new Date() };
     this.analysisProgress.set(id, updated);
     return updated;
+  }
+
+  // Public brief & chat (in-memory stubs)
+  private publicBriefsMap: Map<string, PublicBrief> = new Map();
+  private chatMessagesList: BriefChatMessage[] = [];
+
+  async getPublicBriefBySlug(slug: string): Promise<PublicBrief | undefined> {
+    return this.publicBriefsMap.get(slug);
+  }
+
+  async createPublicBrief(brief: InsertPublicBrief): Promise<PublicBrief> {
+    const item: PublicBrief = {
+      id: crypto.randomUUID(),
+      slug: brief.slug,
+      repoFullName: brief.repoFullName,
+      repoDescription: brief.repoDescription ?? null,
+      overallScore: brief.overallScore ?? null,
+      acquisitionScore: brief.acquisitionScore ?? null,
+      brief: brief.brief,
+      agentTrace: brief.agentTrace ?? [],
+      createdAt: new Date(),
+    };
+    this.publicBriefsMap.set(brief.slug, item);
+    return item;
+  }
+
+  async upsertPublicBrief(brief: InsertPublicBrief): Promise<PublicBrief> {
+    return this.createPublicBrief(brief);
+  }
+
+  async getChatMessages(briefSlug: string): Promise<BriefChatMessage[]> {
+    return this.chatMessagesList.filter(m => m.briefSlug === briefSlug);
+  }
+
+  async appendChatMessage(message: InsertBriefChatMessage): Promise<BriefChatMessage> {
+    const item: BriefChatMessage = {
+      id: crypto.randomUUID(),
+      briefSlug: message.briefSlug,
+      role: message.role,
+      content: message.content,
+      createdAt: new Date(),
+    };
+    this.chatMessagesList.push(item);
+    return item;
   }
 }
 

@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { Switch, Route, useLocation } from 'wouter';
 import { motion, AnimatePresence } from 'framer-motion';
 import LandingPage from './components/LandingPage';
 import Dashboard from './components/Dashboard';
+import BriefPage from './pages/BriefPage';
 import { GitHubUser, GitHubRepo } from './types/github';
 import { githubService } from './services/github';
 
@@ -20,7 +22,7 @@ interface AppState {
  *
  * @returns The root React element for the application.
  */
-function App() {
+function MainApp() {
   const [state, setState] = useState<AppState>({
     currentUser: null,
     userRepos: [],
@@ -154,6 +156,19 @@ function App() {
       </AnimatePresence>
     </div>
   );
+}
+
+function App() {
+  const [location] = useLocation();
+  // Public brief routes are standalone — no auth gate
+  if (location.startsWith('/r/')) {
+    return (
+      <Switch>
+        <Route path="/r/:owner/:repo" component={BriefPage} />
+      </Switch>
+    );
+  }
+  return <MainApp />;
 }
 
 export default App;
