@@ -390,15 +390,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // GitHub Repository Analysis endpoint
+  // Unified analysis endpoint. Always streams via Server-Sent Events:
+  //   event: status  -> phase markers ({ phase: "fetching_files" | ... })
+  //   event: trace   -> AgentTraceStep emitted live by the agent loop
+  //   event: done    -> final BriefPayload + slug + briefId + agentTrace + analysisData
+  //   event: error   -> { message } on fatal failure
+  // This is the ONLY analysis endpoint — there is no parallel JSON variant —
+  // so the agent loop, GitHub fetch, and persistence run exactly once per run.
   app.post("/api/analyze", async (req, res) => {
-    try {
-      const { repoFullName, repoData, githubToken, openaiKey, _useCache } = req.body;
-      
-      if (!repoFullName) {
-        return res.status(400).json({ message: "Repository full name is required" });
-      }
+    const { repoFullName, repoData, githubToken, openaiKey } = req.body as {
+      repoFullName: string;
+      repoData?: RepoDataLike;
+      githubToken?: string;
+      openaiKey?: string;
+      _useCache?: boolean;
+    };
 
+    if (!repoFullName) {
+      return res.status(400).json({ message: "Repository full name is required" });
+    }
+
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+    const send = (event: string, data: unknown) => {
+      res.write(`event: ${event}\n`);
+      res.write(`data: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
       console.log(`[Analysis] Starting analysis for ${repoFullName}`);
+      send("status", { phase: "fetching_files" });
 
       // Fetch repository files from GitHub
       let files;
@@ -407,9 +432,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.log(`[Analysis] Fetched ${files.length} files from ${repoFullName}`);
       } catch (error) {
         console.error('[Analysis] Error fetching files:', error);
-        return res.status(400).json({ 
-          message: error instanceof Error ? error.message : 'Failed to fetch repository files' 
-        });
+        send("error", { message: error instanceof Error ? error.message : 'Failed to fetch repository files' });
+        return res.end();
       }
 
       // Analyze the repository code
@@ -651,6 +675,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (aiKey) {
         try {
           const openai = new OpenAI({ apiKey: aiKey });
+          send("status", { phase: "agent_started" });
           agentResult = await runRepoInvestigationAgent({
             openai,
             repoFullName,
@@ -658,13 +683,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
             files: files
               .filter((f: { type?: string }) => f.type === "file")
               .map((f: { path: string; content: string; size?: number }) => ({ path: f.path, content: f.content, size: f.size })),
+            // Stream each agent step live to the client.
+            onStep: (step) => send("trace", step),
           });
           console.log(`[Agent] Completed: ${agentResult.trace.length} steps, ${agentResult.filesRead.length} files read`);
         } catch (e) {
           console.error("[Agent] Investigation failed:", e);
+          send("status", { phase: "agent_failed", message: e instanceof Error ? e.message : "agent error" });
         }
       } else {
         console.log("[Agent] Skipped — no OpenAI key provided");
+        send("status", { phase: "agent_skipped_no_key" });
       }
 
       const acquisitionScore = computeAcquisitionScore(
@@ -697,16 +726,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.error("[Brief] Failed to persist:", e);
       }
 
-      res.json({
+      send("done", {
         ...briefPayload,
         slug,
         briefId: savedBrief?.id ?? null,
         shareUrl: `/r/${repoFullName}`,
         agentTrace: agentResult.trace,
+        analysisData: analysisResult,
       });
+      res.end();
     } catch (error) {
       console.error("Error in analysis:", error);
-      res.status(500).json({ message: "Analysis failed", error: error instanceof Error ? error.message : "Unknown error" });
+      send("error", { message: error instanceof Error ? error.message : "Unknown error" });
+      res.end();
     }
   });
 
@@ -766,127 +798,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Health check endpoint
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
-  });
-
-  // STREAMING analyze endpoint — emits SSE events as the agent thinks.
-  // Each event is a JSON-serialized AgentTraceStep, plus a final "done" event
-  // carrying the full brief payload + slug + briefId.
-  app.post("/api/analyze/stream", async (req, res) => {
-    const { repoFullName, repoData, githubToken, openaiKey } = req.body as {
-      repoFullName: string;
-      repoData?: RepoDataLike;
-      githubToken?: string;
-      openaiKey?: string;
-    };
-
-    if (!repoFullName) {
-      return res.status(400).json({ message: "Repository full name is required" });
-    }
-
-    res.writeHead(200, {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
-    });
-    const send = (event: string, data: unknown) => {
-      res.write(`event: ${event}\n`);
-      res.write(`data: ${JSON.stringify(data)}\n\n`);
-    };
-
-    try {
-      send("status", { phase: "fetching_files" });
-
-      const files = await githubService.fetchRepositoryFiles(repoFullName, githubToken);
-      send("status", { phase: "files_loaded", count: files.length });
-
-      send("status", { phase: "analyzing_code" });
-      const codeMetrics = await codeAnalysisService.analyzeRepository(files);
-      send("status", { phase: "code_analyzed" });
-
-      const aiKey = openaiKey || process.env.OPENAI_API_KEY;
-      let agentResult: { trace: AgentTraceStep[]; findings: AgentFindings | null; filesRead: string[] } = {
-        trace: [],
-        findings: null,
-        filesRead: [],
-      };
-
-      if (aiKey) {
-        const openai = new OpenAI({ apiKey: aiKey });
-        send("status", { phase: "agent_started" });
-        agentResult = await runRepoInvestigationAgent({
-          openai,
-          repoFullName,
-          repoDescription: repoData?.description || "",
-          files: files
-            .filter((f: { type?: string }) => f.type === "file")
-            .map((f: { path: string; content: string; size?: number }) => ({ path: f.path, content: f.content, size: f.size })),
-          // Live-stream each step as it's produced
-          onStep: (step) => send("trace", step),
-        });
-      } else {
-        send("status", { phase: "agent_skipped_no_key" });
-      }
-
-      const acquisitionScore = computeAcquisitionScore(
-        repoData,
-        codeMetrics,
-        agentResult.findings?.acquisition_breakdown ?? null,
-      );
-      const slug = makeBriefSlug(repoFullName);
-
-      // Build a lightweight analysis result envelope (the legacy /api/analyze
-      // endpoint produces a much richer one; the streaming endpoint focuses on
-      // the agent-driven brief).
-      const analysisResult: AnalysisResultLike = {
-        repository: { name: repoFullName },
-        codeMetrics,
-        summary: {
-          overallScore: codeMetrics.maintainabilityScore || 0,
-          criticalIssues: (codeMetrics.securityIssues || []).slice(0, 5).map((i) => {
-            const issue = i as { description?: string; message?: string };
-            return issue.description || issue.message || "Issue";
-          }),
-          recommendedActions: ["Review agent risks", "Address top security issues", "Improve documentation"],
-        },
-      };
-
-      const briefPayload = buildBriefPayload({
-        analysisResult,
-        agentFindings: agentResult.findings,
-        acquisitionScore,
-        repoFullName,
-        repoData,
-      });
-
-      let savedBrief: { id: string } | null = null;
-      try {
-        savedBrief = await storage.upsertPublicBrief({
-          slug,
-          repoFullName,
-          repoDescription: repoData?.description || null,
-          overallScore: codeMetrics.maintainabilityScore,
-          acquisitionScore,
-          brief: briefPayload,
-          agentTrace: agentResult.trace,
-        });
-      } catch (e) {
-        console.error("[Brief] Failed to persist:", e);
-      }
-
-      send("done", {
-        ...briefPayload,
-        slug,
-        briefId: savedBrief?.id ?? null,
-        shareUrl: `/r/${repoFullName}`,
-        agentTrace: agentResult.trace,
-      });
-      res.end();
-    } catch (error) {
-      console.error("[Analyze stream] failed:", error);
-      send("error", { message: error instanceof Error ? error.message : "Unknown error" });
-      res.end();
-    }
   });
 
   // Public brief by slug (owner-repo or owner/repo via two params)

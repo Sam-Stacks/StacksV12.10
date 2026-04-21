@@ -99,7 +99,11 @@ export const analysisProgress = pgTable("analysis_progress", {
 // Public shareable AI briefs (no auth required to read)
 export const publicBriefs = pgTable("public_briefs", {
   id: uuid("id").primaryKey().defaultRandom(),
-  slug: text("slug").notNull().unique(),
+  // slug is NOT unique — every analysis run produces a distinct brief row,
+  // and getPublicBriefBySlug returns the most-recent one for /r/owner/repo.
+  // Follow-up chat is keyed by brief ID (the row's UUID), so each run gets
+  // its own pinned thread.
+  slug: text("slug").notNull(),
   repoFullName: text("repo_full_name").notNull(),
   repoDescription: text("repo_description"),
   overallScore: integer("overall_score"),

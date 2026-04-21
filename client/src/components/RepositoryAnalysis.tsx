@@ -186,9 +186,10 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
   const [openaiKey, setOpenaiKey] = useState(import.meta.env.VITE_OPENAI_API_KEY || '');
   const [showSettings, setShowSettings] = useState(false);
 
-  // Smart analysis using cached repo data AND the stored GitHub token.
-  // Runs the legacy /api/analyze for the full code-quality envelope, AND in
-  // parallel opens the SSE stream so the agent's trace renders live as it thinks.
+  // /api/analyze is the SINGLE source of truth. It always streams via SSE:
+  // status events for phase markers, trace events for each agent step, and
+  // a final done event carrying the full analysis envelope. We never run
+  // analysis twice in parallel.
   const startAnalysis = async () => {
     setLoading(true);
     setError(null);
@@ -211,27 +212,7 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
         useCache: true,
       };
 
-      // Kick off the SSE stream concurrently with the main /api/analyze call.
-      // We deliberately don't await the stream — it just paints the trace UI
-      // in real time. The /api/analyze response is the source of truth for
-      // the final analysisData (which includes detailedAnalysis, etc).
-      void streamAgentTrace(requestBody);
-
-      const response = await fetch('/api/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Analysis failed');
-      }
-
-      const result = await response.json();
-      setAnalysisData(result);
-      // Once the authoritative response lands, prefer its full trace over the streamed one.
-      if (Array.isArray(result.agentTrace)) setLiveTrace(result.agentTrace);
+      await streamAnalysis(requestBody);
     } catch (error) {
       console.error('❌ Analysis failed:', error);
       const errorMessage = error instanceof Error ? error.message : 'Analysis failed';
@@ -264,52 +245,57 @@ const RepositoryAnalysis: React.FC<RepositoryAnalysisProps> = ({
     }
   };
 
-  // Consume the SSE stream and append AgentTraceStep events as they arrive.
-  // Falls back gracefully on parse errors so the main analyze flow is never blocked.
-  const streamAgentTrace = async (body: Record<string, unknown>) => {
-    try {
-      const res = await fetch('/api/analyze/stream', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok || !res.body) return;
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split('\n\n');
-        buffer = events.pop() ?? '';
-        for (const evt of events) {
-          if (!evt.trim()) continue;
-          let eventName = 'message';
-          const dataLines: string[] = [];
-          for (const line of evt.split('\n')) {
-            if (line.startsWith('event:')) eventName = line.slice(6).trim();
-            else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+  // Consume the SSE stream from /api/analyze. This is the only network call
+  // per analysis run — the final `done` event payload becomes analysisData.
+  const streamAnalysis = async (body: Record<string, unknown>) => {
+    const res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok || !res.body) {
+      throw new Error(`Analysis failed (HTTP ${res.status})`);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let streamError: string | null = null;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const events = buffer.split('\n\n');
+      buffer = events.pop() ?? '';
+      for (const evt of events) {
+        if (!evt.trim()) continue;
+        let eventName = 'message';
+        const dataLines: string[] = [];
+        for (const line of evt.split('\n')) {
+          if (line.startsWith('event:')) eventName = line.slice(6).trim();
+          else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+        }
+        const dataStr = dataLines.join('\n');
+        if (!dataStr) continue;
+        try {
+          const parsed = JSON.parse(dataStr);
+          if (eventName === 'trace') {
+            setLiveTrace((prev) => [...prev, parsed as AgentTraceStep]);
+          } else if (eventName === 'status') {
+            setStreamPhase(typeof parsed.phase === 'string' ? parsed.phase : null);
+          } else if (eventName === 'done') {
+            setAnalysisData(parsed);
+            if (Array.isArray(parsed.agentTrace)) setLiveTrace(parsed.agentTrace);
+          } else if (eventName === 'error') {
+            streamError = typeof parsed.message === 'string' ? parsed.message : 'Analysis failed';
           }
-          const dataStr = dataLines.join('\n');
-          if (!dataStr) continue;
-          try {
-            const parsed = JSON.parse(dataStr);
-            if (eventName === 'trace') {
-              setLiveTrace((prev) => [...prev, parsed as AgentTraceStep]);
-            } else if (eventName === 'status') {
-              setStreamPhase(typeof parsed.phase === 'string' ? parsed.phase : null);
-            } else if (eventName === 'done') {
-              if (Array.isArray(parsed.agentTrace)) setLiveTrace(parsed.agentTrace);
-            }
-          } catch {
-            // ignore malformed event
-          }
+        } catch {
+          // ignore malformed event
         }
       }
-    } catch {
-      // streaming failures are non-fatal — the main /api/analyze call still produces a trace
     }
+
+    if (streamError) throw new Error(streamError);
   };
 
   // Save token to the GitHub service when user enters it

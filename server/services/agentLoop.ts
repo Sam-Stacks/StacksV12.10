@@ -3,6 +3,8 @@ import type { AgentTraceStep, AgentFindings } from "@shared/schema";
 
 export type { AgentTraceStep, AgentFindings };
 
+const AGENT_MODEL = process.env.STACKS_AGENT_MODEL || "gpt-4o";
+
 export const AGENT_SYSTEM_PROMPT = `You are STACKS, an AI agent that investigates a GitHub repository like a senior engineer doing acquisition due diligence.
 
 You have these tools:
@@ -154,9 +156,8 @@ export async function runRepoInvestigationAgent(params: {
   });
 
   for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
-    // the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
     const response = await openai.chat.completions.create({
-      model: "gpt-4o",
+      model: AGENT_MODEL,
       messages,
       tools: TOOLS,
       tool_choice: "auto",
@@ -257,7 +258,7 @@ export async function runRepoInvestigationAgent(params: {
       content: "You have used all your investigation budget. Call finalize now with whatever you've learned.",
     });
     const forced = await openai.chat.completions.create({
-      model: "gpt-4o",
+      model: AGENT_MODEL,
       messages,
       tools: TOOLS,
       tool_choice: { type: "function", function: { name: "finalize" } },
@@ -306,9 +307,8 @@ export async function runFollowUpChat(params: {
     ...history.map((m) => ({ role: m.role, content: m.content })),
   ];
 
-  // the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
   const response = await openai.chat.completions.create({
-    model: "gpt-4o",
+    model: AGENT_MODEL,
     messages,
     temperature: 0.5,
     max_tokens: 600,

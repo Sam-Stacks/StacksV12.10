@@ -15,6 +15,13 @@ interface Props {
   openaiKey?: string;
 }
 
+const STARTER_PROMPTS = [
+  'What would you patch first?',
+  'Is the license a deal-breaker for an acquirer?',
+  'How big is the bus-factor risk on this codebase?',
+  'What would a 90-day integration plan look like?',
+];
+
 const FollowUpChat: React.FC<Props> = ({ briefId, openaiKey }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
@@ -36,8 +43,8 @@ const FollowUpChat: React.FC<Props> = ({ briefId, openaiKey }) => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages]);
 
-  const send = async () => {
-    const text = input.trim();
+  const send = async (override?: string) => {
+    const text = (override ?? input).trim();
     if (!text || loading) return;
     setError(null);
     setLoading(true);
@@ -75,8 +82,23 @@ const FollowUpChat: React.FC<Props> = ({ briefId, openaiKey }) => {
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto space-y-3 mb-4 pr-2">
         {messages.length === 0 && (
-          <div className="text-sm text-gray-400 text-center py-8">
-            No questions yet. Try: "What would you patch first?" or "Is the license a deal-breaker?"
+          <div className="py-4 space-y-3">
+            <div className="text-xs text-gray-400 text-center uppercase tracking-wide">
+              Try a starter question
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {STARTER_PROMPTS.map((p, i) => (
+                <button
+                  key={i}
+                  onClick={() => send(p)}
+                  disabled={loading}
+                  className="text-left text-xs text-gray-200 glass rounded-lg px-3 py-2 hover:bg-blue-500/10 hover:border-blue-500/30 transition disabled:opacity-50"
+                  data-testid={`button-starter-${i}`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
           </div>
         )}
         {messages.map((m, i) => (
@@ -115,13 +137,14 @@ const FollowUpChat: React.FC<Props> = ({ briefId, openaiKey }) => {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && send()}
+
           placeholder="Ask a follow-up question…"
           className="flex-1 px-4 py-3 glass rounded-xl text-white placeholder-gray-400 border-0 focus:ring-2 focus:ring-blue-400 focus:outline-none text-sm"
           data-testid="input-chat"
           disabled={loading}
         />
         <button
-          onClick={send}
+          onClick={() => send()}
           disabled={loading || !input.trim()}
           className="px-4 py-3 bg-gradient-to-r from-blue-500 to-purple-500 rounded-xl text-white disabled:opacity-50 hover:scale-105 transition-transform"
           data-testid="button-send-chat"
