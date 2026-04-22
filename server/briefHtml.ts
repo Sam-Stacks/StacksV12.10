@@ -47,6 +47,10 @@ function injectMeta(html: string, repoFullName: string, payload: BriefPayload, u
   const escTitle = escapeHtml(title);
   const escDesc = escapeHtml(desc);
   const escUrl = escapeHtml(url);
+  // Build absolute URL to the OG image endpoint based on the request URL.
+  const origin = url.replace(/\/r\/.*$/, "");
+  const [owner, repo] = repoFullName.split("/");
+  const escImage = escapeHtml(`${origin}/og/r/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}.png`);
 
   // Replace the existing <title> if present, else inject one.
   let out = html.replace(/<title>[^<]*<\/title>/i, `<title>${escTitle}</title>`);
@@ -63,9 +67,15 @@ function injectMeta(html: string, repoFullName: string, payload: BriefPayload, u
     <meta property="og:title" content="${escTitle}" />
     <meta property="og:description" content="${escDesc}" />
     <meta property="og:url" content="${escUrl}" />
+    <meta property="og:image" content="${escImage}" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content="${escTitle}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escTitle}" />
-    <meta name="twitter:description" content="${escDesc}" />`;
+    <meta name="twitter:description" content="${escDesc}" />
+    <meta name="twitter:image" content="${escImage}" />`;
 
   out = out.replace(/<\/head>/i, `${metaBlock}\n  </head>`);
 
