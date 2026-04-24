@@ -6,6 +6,7 @@ import {
   analysisProgress,
   publicBriefs,
   briefChatMessages,
+  chatBudgetUsage,
   type User, 
   type InsertUser, 
   type UserProfile, 
@@ -22,7 +23,7 @@ import {
   type InsertBriefChatMessage
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, asc } from "drizzle-orm";
+import { eq, and, desc, asc, sql } from "drizzle-orm";
 
 // Enhanced interface with GitHub-specific CRUD methods
 export interface IStorage {
@@ -69,6 +70,10 @@ export interface IStorage {
   setPublicBriefOgImage(id: string, png: Buffer): Promise<void>;
   getChatMessages(briefId: string): Promise<BriefChatMessage[]>;
   appendChatMessage(message: InsertBriefChatMessage): Promise<BriefChatMessage>;
+
+  // Per-slug daily chat budget. Atomically increments and returns the new
+  // count for today (UTC). Used to cap OpenAI usage per brief slug.
+  incrementChatBudget(slug: string): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -232,6 +237,22 @@ export class DatabaseStorage implements IStorage {
   async appendChatMessage(message: InsertBriefChatMessage): Promise<BriefChatMessage> {
     const result = await db.insert(briefChatMessages).values(message).returning();
     return result[0];
+  }
+
+  async incrementChatBudget(slug: string): Promise<number> {
+    const today = new Date().toISOString().slice(0, 10);
+    const result = await db
+      .insert(chatBudgetUsage)
+      .values({ slug, usageDate: today, count: 1 })
+      .onConflictDoUpdate({
+        target: [chatBudgetUsage.slug, chatBudgetUsage.usageDate],
+        set: {
+          count: sql`${chatBudgetUsage.count} + 1`,
+          updatedAt: sql`now()`,
+        },
+      })
+      .returning({ count: chatBudgetUsage.count });
+    return result[0]?.count ?? 0;
   }
 }
 
@@ -518,6 +539,15 @@ export class MemStorage implements IStorage {
     };
     this.chatMessagesList.push(item);
     return item;
+  }
+
+  private chatBudgets: Map<string, number> = new Map();
+  async incrementChatBudget(slug: string): Promise<number> {
+    const today = new Date().toISOString().slice(0, 10);
+    const key = `${slug}:${today}`;
+    const next = (this.chatBudgets.get(key) ?? 0) + 1;
+    this.chatBudgets.set(key, next);
+    return next;
   }
 }
 

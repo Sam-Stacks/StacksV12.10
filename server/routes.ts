@@ -21,22 +21,11 @@ function makeBriefSlug(repoFullName: string): string {
   return repoFullName.toLowerCase().replace(/[^a-z0-9/-]/g, "").replace(/\//g, "-");
 }
 
-// Simple in-memory rate limiter for the public chat endpoint to prevent
-// anonymous abuse of the server's OpenAI key budget.
-const chatRateLimits = new Map<string, { count: number; resetAt: number }>();
-const CHAT_WINDOW_MS = 60 * 1000;
-const CHAT_MAX_PER_WINDOW = 10;
-function checkChatRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const bucket = chatRateLimits.get(ip);
-  if (!bucket || now > bucket.resetAt) {
-    chatRateLimits.set(ip, { count: 1, resetAt: now + CHAT_WINDOW_MS });
-    return true;
-  }
-  if (bucket.count >= CHAT_MAX_PER_WINDOW) return false;
-  bucket.count++;
-  return true;
-}
+// Per-brief-slug daily budget for the public chat endpoint. Replaces the
+// previous in-memory IP-based limiter so abusers can't rotate IPs to drain
+// the server's OpenAI key. The counter is stored in Postgres and rolls over
+// at UTC midnight.
+const CHAT_DAILY_BUDGET_PER_SLUG = 50;
 
 interface RepoDataLike {
   description?: string | null;
@@ -852,13 +841,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Message too long (max 1000 chars)" });
       }
 
-      const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.ip || "unknown";
-      if (!checkChatRateLimit(ip)) {
-        return res.status(429).json({ message: "Rate limit exceeded. Try again in a minute." });
-      }
-
       const brief = await storage.getPublicBriefById(briefId);
       if (!brief) return res.status(404).json({ message: "Brief not found." });
+
+      // Per-brief-slug daily budget. Atomically reserves one slot for this
+      // request; if today's count would exceed the budget, reject. Tracking
+      // by slug (not IP) means abusers can't bypass the cap by rotating
+      // IPs / proxies. Users supplying their own OpenAI key are exempt
+      // since they're paying for their own usage.
+      const usingServerKey = !openaiKey;
+      if (usingServerKey) {
+        const usedToday = await storage.incrementChatBudget(brief.slug);
+        if (usedToday > CHAT_DAILY_BUDGET_PER_SLUG) {
+          return res.status(429).json({
+            message: `Daily chat budget reached for this brief (${CHAT_DAILY_BUDGET_PER_SLUG} messages/day). Try again tomorrow or provide your own OpenAI key.`,
+          });
+        }
+      }
 
       const aiKey = openaiKey || process.env.OPENAI_API_KEY;
       if (!aiKey) return res.status(400).json({ message: "OpenAI key required for chat." });

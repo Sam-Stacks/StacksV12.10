@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, uuid, bigint, numeric, jsonb, timestamp, customType } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, uuid, bigint, numeric, jsonb, timestamp, customType, date, primaryKey } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -134,6 +134,19 @@ export const briefChatMessages = pgTable("brief_chat_messages", {
   content: text("content").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 });
+
+// Per-brief-slug daily chat budget. Tracks how many follow-up chat messages
+// have been sent for a given brief slug on a given UTC date. Replaces the
+// previous in-memory IP rate limiter so abusers can't rotate IPs to drain
+// the OpenAI key budget.
+export const chatBudgetUsage = pgTable("chat_budget_usage", {
+  slug: text("slug").notNull(),
+  usageDate: date("usage_date").notNull(),
+  count: integer("count").notNull().default(0),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.slug, table.usageDate] }),
+}));
 
 // Legacy users table (keeping for compatibility if needed)
 export const users = pgTable("users", {
