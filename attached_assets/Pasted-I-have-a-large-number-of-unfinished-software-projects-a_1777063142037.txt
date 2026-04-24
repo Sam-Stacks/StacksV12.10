@@ -1,0 +1,171 @@
+I have a large number of unfinished software projects and I need help deciding whether this specific repo should be:
+
+Archived,
+
+Kept as a learning project,
+
+Finished to a respectable state, or
+
+Upgraded into a top-tier portfolio piece.
+
+Please review this project like a hiring manager, senior engineer, and portfolio reviewer. I do not want encouragement or generic praise. I want a blunt evaluation of whether this project is worth more investment and whether it has realistic portfolio value.
+
+Evaluate it using these standards:
+
+Does it solve a real problem or feel like a tutorial/demo project?
+
+Does it demonstrate skills relevant to modern roles I might want, such as full-stack, frontend, backend, product engineering, or AI application development?
+
+Is the concept differentiated enough to stand out among other GitHub projects?
+
+Does the current implementation show technical depth, good structure, and strong judgment, or just broad scope with weak execution?
+
+Could I explain the architecture, tradeoffs, and build decisions confidently in an interview?
+
+What is missing for portfolio readiness: README, screenshots, live demo, tests, deployment, polished UX, architecture notes, measurable outcomes, and proof of completion?
+
+Is this project one of the best candidates for my top 3–5 portfolio projects, or should it stay out of the portfolio?
+
+Project info:
+
+Repo name:
+
+One-sentence goal:
+
+Current status:
+
+Tech stack:
+
+What works today:
+
+What is unfinished:
+
+Repo link:
+
+Demo link, if any:
+
+Why I built it:
+
+Target role(s): [full-stack / frontend / backend / AI app engineer / product engineer / other]
+
+Please respond in this exact format:
+
+Portfolio potential score: /10
+
+Current category: Archive / Learning project / Finish casually / Portfolio candidate
+
+Best-fit roles
+
+What makes it strong
+
+What makes it weak
+
+What feels generic or low-signal
+
+What would make it portfolio-ready
+
+Estimated effort to get there: Low / Medium / High
+
+Should this be in my top 3–5? Yes or No
+
+Final blunt verdict in 3 sentences
+
+Short version
+If you want a faster version, use this:
+
+Audit this repo for portfolio value. I have 80+ repos and only 3–5 should become serious portfolio pieces.
+
+Judge this project on:
+
+Real problem solved.
+
+Skill signal for hiring.
+
+Technical depth and architecture clarity.
+
+Uniqueness vs tutorial energy.
+
+What is missing for portfolio readiness: README, demo, screenshots, tests, deployment, polish, and explanation.
+
+Then classify it as:
+
+Archive
+
+Learning project
+
+Finish later
+
+Portfolio candidate
+
+And give:
+
+A score out of 10
+
+Top reasons
+
+Top weaknesses
+
+Exact next steps
+
+Whether it belongs in my top 3–5
+
+Best scoring rubric
+You can also ask reviewers to score it like this:
+
+Score this repo from 1–10 in each category:
+
+Problem value
+
+Technical depth
+
+Code quality
+
+UX / product polish
+
+Originality
+
+Portfolio presentation
+
+AI relevance, if applicable
+
+Interview discussion value
+
+Then give:
+
+Total score / 80
+
+Recommended category
+
+Whether it is worth finishing
+
+Whether it could become one of my top 3–5 projects
+
+How to use it well
+To get better answers, paste these with each repo:
+
+README or a short project summary, because clarity and documentation strongly affect evaluation.
+
+Screenshots or demo link, since live functionality and presentation matter in portfolio reviews.
+
+What you actually built yourself, especially for AI-assisted work, so reviewers can judge your real contribution honestly.
+
+Better workflow
+A good portfolio usually has:
+
+1 technically impressive flagship project.
+
+1 real problem-solving project.
+
+1 polished end-to-end product.
+
+Optional 1 collaborative or open-source project.
+
+Optional 1 recent experimental project that shows current interests.
+
+If you want, I can also make you:
+
+a spreadsheet scoring system for all 80 repos,
+
+a copy-paste repo intake template, or
+
+a ranking prompt that compares multiple repos against each other.
