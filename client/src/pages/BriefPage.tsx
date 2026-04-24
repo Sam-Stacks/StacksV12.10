@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useRoute, Link } from 'wouter';
-import { Zap, ExternalLink, Download, ArrowLeft, Loader2 } from 'lucide-react';
+import { Zap, ExternalLink, Download, ArrowLeft, Loader2, Image as ImageIcon, Copy, Check } from 'lucide-react';
 import AcquisitionReadiness from '../components/AcquisitionReadiness';
 import AgentTrace from '../components/AgentTrace';
 import FollowUpChat from '../components/FollowUpChat';
@@ -22,10 +22,18 @@ const BriefPage: React.FC = () => {
   const [trace, setTrace] = useState<AgentTraceStep[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [shareImageCopied, setShareImageCopied] = useState(false);
 
   const owner = params?.owner;
   const repo = params?.repo;
   const ownerRepo = owner && repo ? `${owner}/${repo}` : null;
+  // Path served by GET /og/r/:owner/:repo.png (see server/ogImage.ts).
+  // Built lazily so the URL is empty until the route params resolve.
+  const shareImagePath = owner && repo ? `/og/r/${owner}/${repo}.png` : null;
+  const shareImageAbsoluteUrl =
+    shareImagePath && typeof window !== 'undefined'
+      ? `${window.location.origin}${shareImagePath}`
+      : shareImagePath || '';
 
   useEffect(() => {
     if (!ownerRepo) return;
@@ -145,6 +153,81 @@ const BriefPage: React.FC = () => {
             </div>
           )}
         </div>
+
+        {shareImagePath && (
+          <div className="glass-strong rounded-2xl p-5 md:p-6" data-testid="share-image-card">
+            <div className="flex items-center gap-2 mb-4">
+              <ImageIcon className="w-4 h-4 text-blue-400" />
+              <h2 className="text-sm font-bold tracking-wide text-white uppercase">Share image</h2>
+              <span className="text-xs text-gray-400 font-normal normal-case">
+                — drop into posts, decks, or emails
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-[1.4fr_1fr] gap-5 items-center">
+              <div className="rounded-xl overflow-hidden border border-gray-800/70 bg-black/40">
+                <img
+                  src={shareImagePath}
+                  alt={`${brief.repoMeta?.fullName || ownerRepo} — STACKS acquisition share card`}
+                  width={1200}
+                  height={630}
+                  loading="lazy"
+                  className="w-full h-auto block"
+                  data-testid="img-share-card"
+                />
+              </div>
+              <div className="space-y-3">
+                <p className="text-sm text-gray-300">
+                  A 1200×630 preview card auto-generated from this brief. Same artwork
+                  used by Twitter, Slack, and LinkedIn unfurls.
+                </p>
+                <div className="text-xs text-gray-500 font-mono break-all" data-testid="text-share-image-url">
+                  {shareImageAbsoluteUrl}
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <a
+                    href={shareImagePath}
+                    download={`stacks-${(ownerRepo || 'repo').replace('/', '-')}-share.png`}
+                    className="px-4 py-2 bg-gradient-to-r from-blue-500 to-purple-500 rounded-lg text-sm text-white font-bold flex items-center gap-2"
+                    data-testid="link-download-share-image"
+                  >
+                    <Download className="w-4 h-4" /> Download PNG
+                  </a>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      // Clipboard API can fail in non-secure contexts or when
+                      // permissions are denied; only show the success flash when
+                      // the write actually resolves.
+                      try {
+                        await navigator.clipboard.writeText(shareImageAbsoluteUrl);
+                        setShareImageCopied(true);
+                        setTimeout(() => setShareImageCopied(false), 2000);
+                      } catch (e) {
+                        console.warn('[BriefPage] clipboard write failed:', e);
+                      }
+                    }}
+                    className="px-4 py-2 glass rounded-lg text-sm text-gray-200 hover:text-white flex items-center gap-2"
+                    data-testid="button-copy-share-image"
+                  >
+                    {shareImageCopied
+                      ? <Check className="w-4 h-4 text-green-400" />
+                      : <Copy className="w-4 h-4" />}
+                    {shareImageCopied ? 'Copied!' : 'Copy image link'}
+                  </button>
+                  <a
+                    href={shareImagePath}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 glass rounded-lg text-sm text-gray-200 hover:text-white flex items-center gap-2"
+                    data-testid="link-open-share-image"
+                  >
+                    <ExternalLink className="w-4 h-4" /> Open
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         <AcquisitionReadiness
           acquisitionReadiness={brief.acquisitionReadiness}
