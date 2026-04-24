@@ -1,6 +1,14 @@
-import { pgTable, text, serial, integer, boolean, uuid, bigint, numeric, jsonb, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, uuid, bigint, numeric, jsonb, timestamp, customType } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
+
+// Postgres bytea column. Used to persist rendered OG share-card PNGs
+// alongside each brief so unfurls survive restarts and scale across instances.
+const bytea = customType<{ data: Buffer; default: false; notNull: false }>({
+  dataType() {
+    return "bytea";
+  },
+});
 
 // GitHub user profiles for OAuth integration
 export const userProfiles = pgTable("user_profiles", {
@@ -110,6 +118,10 @@ export const publicBriefs = pgTable("public_briefs", {
   acquisitionScore: integer("acquisition_score"),
   brief: jsonb("brief").notNull(),
   agentTrace: jsonb("agent_trace").default([]),
+  // Persisted Open Graph share-card image, rendered lazily on first unfurl
+  // and reused across instances + restarts. Cleared implicitly because
+  // every analyze run inserts a brand-new brief row (no PNG yet).
+  ogImagePng: bytea("og_image_png"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -159,6 +171,7 @@ export const insertAnalysisProgressSchema = createInsertSchema(analysisProgress)
 export const insertPublicBriefSchema = createInsertSchema(publicBriefs).omit({
   id: true,
   createdAt: true,
+  ogImagePng: true,
 });
 
 export const insertBriefChatMessageSchema = createInsertSchema(briefChatMessages).omit({

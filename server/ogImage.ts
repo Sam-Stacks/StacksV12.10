@@ -5,35 +5,38 @@ import type { BriefPayload } from "@shared/schema";
 
 const WIDTH = 1200;
 const HEIGHT = 630;
-const CACHE_TTL_MS = 10 * 60 * 1000;
-const CACHE_MAX_ENTRIES = 256;
 
-interface CacheEntry {
+// Hot in-process cache to avoid hitting the database on every unfurl from
+// the same instance. The DURABLE store is the public_briefs.og_image_png
+// column, which survives restarts and is shared across instances. This map
+// is just a small LRU on top.
+const HOT_CACHE_TTL_MS = 10 * 60 * 1000;
+const HOT_CACHE_MAX_ENTRIES = 256;
+
+interface HotCacheEntry {
   png: Buffer;
   expires: number;
 }
-// Insertion-ordered Map used as a small LRU: on hit we re-insert to refresh
-// recency, and on insert we evict the oldest entry once we exceed the cap.
-const cache = new Map<string, CacheEntry>();
+const hotCache = new Map<string, HotCacheEntry>();
 
-function cacheGet(slug: string, now: number): Buffer | null {
-  const entry = cache.get(slug);
+function hotCacheGet(key: string, now: number): Buffer | null {
+  const entry = hotCache.get(key);
   if (!entry) return null;
   if (entry.expires <= now) {
-    cache.delete(slug);
+    hotCache.delete(key);
     return null;
   }
-  cache.delete(slug);
-  cache.set(slug, entry);
+  hotCache.delete(key);
+  hotCache.set(key, entry);
   return entry.png;
 }
 
-function cacheSet(slug: string, png: Buffer, now: number): void {
-  cache.set(slug, { png, expires: now + CACHE_TTL_MS });
-  while (cache.size > CACHE_MAX_ENTRIES) {
-    const oldest = cache.keys().next().value;
+function hotCacheSet(key: string, png: Buffer, now: number): void {
+  hotCache.set(key, { png, expires: now + HOT_CACHE_TTL_MS });
+  while (hotCache.size > HOT_CACHE_MAX_ENTRIES) {
+    const oldest = hotCache.keys().next().value;
     if (oldest === undefined) break;
-    cache.delete(oldest);
+    hotCache.delete(oldest);
   }
 }
 
@@ -76,7 +79,6 @@ function buildSvg(repoFullName: string, score: number, license: string | null, s
   const circ = 2 * Math.PI * r;
   const dash = (score / 100) * circ;
 
-  // Word-wrap the summary into up to 3 lines of ~52 chars each
   const words = safeSummary.split(/\s+/);
   const lines: string[] = [];
   let line = "";
@@ -136,20 +138,42 @@ function renderPng(svg: string): Buffer {
   return resvg.render().asPng();
 }
 
+function sendPng(res: Response, png: Buffer): void {
+  res.setHeader("Content-Type", "image/png");
+  // The /og/r/:owner/:repo.png URL is mutable: re-analyzing a repo inserts a
+  // new brief row (and a fresh PNG) under the same slug. Use a short TTL so
+  // browsers/CDNs/crawlers pick up the new preview soon after regeneration,
+  // while stale-while-revalidate keeps repeat hits cheap. NEVER mark the
+  // response immutable here.
+  res.setHeader(
+    "Cache-Control",
+    "public, max-age=300, s-maxage=300, stale-while-revalidate=3600",
+  );
+  res.send(png);
+}
+
+// Drop the in-process hot cache entry for a slug. Called immediately after a
+// new brief row is persisted so the next unfurl re-renders against the new
+// brief instead of returning the previous run's PNG from memory.
+export function invalidateOgImageCache(slug: string): void {
+  hotCache.delete(slug);
+}
+
 export async function ogImageHandler(req: Request, res: Response): Promise<void> {
   const { owner, repo } = req.params as { owner: string; repo: string };
   const repoFullName = `${owner}/${repo}`;
   const slug = makeBriefSlug(repoFullName);
-
   const now = Date.now();
-  const cachedPng = cacheGet(slug, now);
-  if (cachedPng) {
-    res.setHeader("Content-Type", "image/png");
-    res.setHeader("Cache-Control", "public, max-age=600, s-maxage=600");
-    res.send(cachedPng);
+
+  // 1) Hot in-process cache (fastest path).
+  const hot = hotCacheGet(slug, now);
+  if (hot) {
+    sendPng(res, hot);
     return;
   }
 
+  // 2) Look up the latest brief for this slug. The PNG, if previously
+  //    rendered, lives in the og_image_png column of that row.
   let brief: Awaited<ReturnType<typeof storage.getPublicBriefBySlug>>;
   try {
     brief = await storage.getPublicBriefBySlug(slug);
@@ -163,6 +187,14 @@ export async function ogImageHandler(req: Request, res: Response): Promise<void>
     return;
   }
 
+  // 3) Persisted PNG hit — serve straight from the database.
+  if (brief.ogImagePng && Buffer.isBuffer(brief.ogImagePng) && brief.ogImagePng.length > 0) {
+    hotCacheSet(slug, brief.ogImagePng, now);
+    sendPng(res, brief.ogImagePng);
+    return;
+  }
+
+  // 4) Cache miss — render now, persist for next time, then serve.
   const payload = brief.brief as BriefPayload;
   const score = payload.acquisitionScore ?? 0;
   const license = payload.repoMeta?.license ?? payload.acquisitionReadiness?.license ?? null;
@@ -181,8 +213,11 @@ export async function ogImageHandler(req: Request, res: Response): Promise<void>
     return;
   }
 
-  cache.set(slug, { png, expires: now + CACHE_TTL_MS });
-  res.setHeader("Content-Type", "image/png");
-  res.setHeader("Cache-Control", "public, max-age=600, s-maxage=600");
-  res.send(png);
+  // Best-effort persistence: a write failure should never block the unfurl.
+  storage
+    .setPublicBriefOgImage(brief.id, png)
+    .catch((e) => console.error("[ogImage] failed to persist PNG:", e));
+
+  hotCacheSet(slug, png, now);
+  sendPng(res, png);
 }

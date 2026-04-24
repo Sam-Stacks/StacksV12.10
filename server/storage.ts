@@ -64,6 +64,9 @@ export interface IStorage {
   getPublicBriefById(id: string): Promise<PublicBrief | undefined>;
   createPublicBrief(brief: InsertPublicBrief): Promise<PublicBrief>;
   upsertPublicBrief(brief: InsertPublicBrief): Promise<PublicBrief>;
+  // Persist a rendered OG share-card PNG so subsequent unfurls (across
+  // restarts and instances) can serve straight from the database.
+  setPublicBriefOgImage(id: string, png: Buffer): Promise<void>;
   getChatMessages(briefId: string): Promise<BriefChatMessage[]>;
   appendChatMessage(message: InsertBriefChatMessage): Promise<BriefChatMessage>;
 }
@@ -214,6 +217,10 @@ export class DatabaseStorage implements IStorage {
     // Each analyze creates a fresh brief row so chat (keyed by brief id) is
     // pinned to that specific report instance.
     return this.createPublicBrief(brief);
+  }
+
+  async setPublicBriefOgImage(id: string, png: Buffer): Promise<void> {
+    await db.update(publicBriefs).set({ ogImagePng: png }).where(eq(publicBriefs.id, id));
   }
 
   async getChatMessages(briefId: string): Promise<BriefChatMessage[]> {
@@ -477,6 +484,7 @@ export class MemStorage implements IStorage {
       acquisitionScore: brief.acquisitionScore ?? null,
       brief: brief.brief,
       agentTrace: brief.agentTrace ?? [],
+      ogImagePng: null,
       createdAt: new Date(),
     };
     this.publicBriefsMap.set(brief.slug, item);
@@ -486,6 +494,14 @@ export class MemStorage implements IStorage {
 
   async upsertPublicBrief(brief: InsertPublicBrief): Promise<PublicBrief> {
     return this.createPublicBrief(brief);
+  }
+
+  async setPublicBriefOgImage(id: string, png: Buffer): Promise<void> {
+    const existing = this.publicBriefsById.get(id);
+    if (!existing) return;
+    const updated: PublicBrief = { ...existing, ogImagePng: png };
+    this.publicBriefsById.set(id, updated);
+    this.publicBriefsMap.set(existing.slug, updated);
   }
 
   async getChatMessages(briefId: string): Promise<BriefChatMessage[]> {

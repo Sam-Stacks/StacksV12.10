@@ -12,7 +12,7 @@ import { githubService } from "./services/github";
 import { codeAnalysisService } from "./services/codeAnalysis";
 import { openAIService } from "./services/openai";
 import { runRepoInvestigationAgent, runFollowUpChat } from "./services/agentLoop";
-import { ogImageHandler } from "./ogImage";
+import { ogImageHandler, invalidateOgImageCache } from "./ogImage";
 import type { AgentTraceStep, AgentFindings, BriefPayload, AcquisitionBreakdown } from "@shared/schema";
 import OpenAI from "openai";
 
@@ -723,6 +723,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           brief: briefPayload,
           agentTrace: agentResult.trace,
         });
+        // A fresh brief row was just inserted under this slug; the in-process
+        // OG image cache must be cleared so the next unfurl re-renders the
+        // share card against the new brief instead of serving the previous
+        // run's PNG from memory.
+        invalidateOgImageCache(slug);
       } catch (e) {
         console.error("[Brief] Failed to persist:", e);
       }
