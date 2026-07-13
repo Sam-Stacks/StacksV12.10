@@ -19,7 +19,7 @@ jobs:
       # If bun.lockb exists, use Bun. Otherwise use Node + npm.
       - name: Setup Bun
         if: ${{ hashFiles('bun.lockb') != '' }}
-        uses: oven-sh/setup-bun@v1
+        uses: oven-sh/setup-bun@v2
 
       - name: Setup Node
         if: ${{ hashFiles('bun.lockb') == '' }}
